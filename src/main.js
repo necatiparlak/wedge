@@ -101,14 +101,21 @@ async function boot() {
   };
   const draw = () => { renderer.info.reset(); if (renderer.xr.isPresenting) renderer.render(world.scene, camera); else post.render(world.scene, camera, time); };
 
-  // Resolution follows the frame rate so weaker GPUs stay smooth.
-  let last = performance.now(), acc = 0, n = 0; const perf = { ms: 0, scale: 1 };
+  /** Draws everything once behind the loading screen, hidden parts included, so no shader or texture is prepared mid-walk. */
+  const warm = () => {
+    const undo = [], lit = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }, dark = []; world.scene.traverse((o) => { if (o.isLight && !lit(o)) dark.push(o); });
+    const put = (o, k, v) => { if (o[k] !== v) { const was = o[k]; undo.push(() => { o[k] = was; }); o[k] = v; } };
+    world.scene.traverse((o) => { if (o.isLight) return; put(o, 'visible', true); put(o, 'frustumCulled', false); }); for (const l of dark) put(l, 'visible', false);
+    try { draw(); } finally { while (undo.length) undo.pop()(); world.sun.shadow.needsUpdate = true; }
+  };
+  // Resolution follows the frame rate so weaker GPUs stay smooth. One slow spell is not enough: a resize costs a frame itself.
+  let last = performance.now(), acc = 0, n = 0, slow = 0; const perf = { ms: 0, scale: 1 };
   const loop = (now) => {
     const raw = (now - last) / 1000; last = now; if (document.hidden && !renderer.xr.isPresenting) return; const dt = Math.min(raw, 0.1); tick(dt); draw();
-    if (raw < 0.25) { acc += raw; n++; } if (n >= 90) { const ms = (acc / n) * 1000; acc = n = 0; perf.ms = ms; const old = scale; if (ms > 22 && scale > 0.55) scale = Math.max(0.55, scale * 0.88); else if (ms < 12.5 && scale < 1) scale = Math.min(1, scale * 1.08); if (old !== scale && !DEBUG && !renderer.xr.isPresenting) resize(); perf.scale = scale; }
+    if (raw < 0.1) { acc += raw; n++; } if (n >= 90) { const ms = (acc / n) * 1000; acc = n = 0; perf.ms = ms; const old = scale; slow = ms > 22 ? slow + 1 : 0; if (slow > 1 && scale > 0.55) scale = Math.max(0.55, scale * 0.88); else if (ms < 12.5 && scale < 1) scale = Math.min(1, scale * 1.08); if (old !== scale && !DEBUG && !renderer.xr.isPresenting) resize(); perf.scale = scale; }
   };
 
-  step('Compiling light', 0.97); await new Promise((r) => setTimeout(r, 30)); introCam(0); tick(0); draw();
+  step('Compiling light', 0.97); await new Promise((r) => setTimeout(r, 30)); introCam(0); tick(0); warm(); draw();
   $('#load').hidden = true; $('#panel').hidden = false; $('#enter').focus({ preventScroll: true });
   if (!DEBUG || !params.has('still')) renderer.setAnimationLoop(loop);
   if (DEBUG) window.WEDGE = { ...ctx, guide, perf, setMode, tick, draw, onAction, desktop, touch, xr, get mode() { return mode; }, get region() { return region; } };

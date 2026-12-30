@@ -8,7 +8,7 @@ const _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _a = V(), _y = V
 export class Inspector {
   constructor({ scene, activities, col, audio, focus }) { Object.assign(this, { scene, activities, col, audio, focus }); this.closing = []; }
   /**
-   * o: { source: Object3D, region, flat?: bool, face?: bool (square to the eye), yaw?: number, fit?: metres, actions?: [], input?, update?, onClose?, make?: () => Object3D, dispose? }
+   * o: { source: Object3D, region, flat?: bool, face?: bool (square to the eye), yaw?: number, fit?: metres, actions?: [], input?, update?, onClose?, hires?: (copy) => release, make?: () => Object3D, dispose? }
    * Flat objects pan when enlarged, solid ones turn.
    */
   open(camera, o) {
@@ -23,7 +23,7 @@ export class Inspector {
     const from = { p: V(), q: new THREE.Quaternion(), s: V() }; src.matrixWorld.decompose(from.p, from.q, from.s);
     const base = fit / Math.max(size.x * 0.62, size.y, size.z * 0.62), face = new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(-dir.x, -dir.z) + (o.yaw ?? 0)); if (o.flat || o.face) face.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.asin(clamp(dir.y, -1, 1)))); // pages and prints face the eye even when it looks up
     obj.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; } }); obj.matrixAutoUpdate = true; obj.visible = true; this.scene.add(obj);
-    const st = { yaw: 0, pitch: 0, z: 1, tz: 1, vy: 0, vp: 0, px: 0, py: 0, k: 0 }, at = eye.clone().addScaledVector(dir, dist);
+    const release = o.hires?.(obj), st = { yaw: 0, pitch: 0, z: 1, tz: 1, vy: 0, vp: 0, px: 0, py: 0, k: 0 }, at = eye.clone().addScaledVector(dir, dist);
     const right = V(-dir.z, 0, dir.x).normalize(), up = V().crossVectors(right, dir).normalize();
     src.visible = false; this.focus(1); this.audio?.play('stone_note_6_A4', 0.12, false, 1.6);
     const place = (k) => {
@@ -43,7 +43,7 @@ export class Inspector {
         st.k = Math.min(1, st.k + dt / 0.55); st.z += (st.tz - st.z) * (1 - Math.exp(-dt * 9)); if (!o.flat) st.yaw += st.vy * dt; st.pitch = clamp(st.pitch + st.vp * dt, -1.5, 1.5); const f = Math.exp(-dt * 7); st.vy *= f; st.vp *= f;
         if (o.flat) st.yaw *= Math.exp(-dt * 1.5); o.update?.(dt, obj, st); place(st.k);
       },
-      finish: (result) => { this.focus(0); st.yaw = Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw)); o.onClose?.(result, obj); this.closing.push({ obj, src, place, k: st.k, st, dispose: o.dispose }); },
+      finish: (result) => { this.focus(0); st.yaw = Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw)); o.onClose?.(result, obj); this.closing.push({ obj, src, place, k: st.k, st, dispose: (q) => { release?.(); o.dispose?.(q); } }); },
     });
   }
   /** Returns objects to where they came from. The source may have moved in the meantime, so follow it. */

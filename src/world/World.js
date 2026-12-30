@@ -134,8 +134,8 @@ export async function createWorld(renderer, tex, quality, onStep = () => {}) {
     for (const p of pool) { if (p.src && near.includes(p.src)) p.k = Math.min(1, p.k + dt * 2); p.l.intensity = p.src ? p.src.power * p.k : 0; }
   };
 
-  const state = { awake: Object.fromEntries(REGIONS.map((r) => [r.id, 0])), finale: 0, finaleOn: false, active: new Set() };
-  let shadowClock = 0;
+  const state = { awake: Object.fromEntries(REGIONS.map((r) => [r.id, 0])), finale: 0, finaleOn: false, active: new Set(), shadowFor: 0 };
+  let shadowClock = 0, moved = false;
   function update(t, dt, camPos) {
     shared.uTime.value = t; if (state.away) return; // the visitor is in the forest
     let moving = false, sum = 0;
@@ -150,7 +150,9 @@ export async function createWorld(renderer, tex, quality, onStep = () => {}) {
     beam.update(t, state.finale);
     for (const a of anchors) { const k = state.awake[a.region.id]; a.shard.rotation.y = t * 0.5 * (1 - k) + k * Math.PI * 4; a.shard.position.y = a.base.y + Math.sin(t * 1.1 + a.region.seed) * 0.05 + Math.sin(k * Math.PI) * 0.5; }
     debris(t); flora.update(camPos); updateLights(camPos, dt);
-    shadowClock += dt; if (moving && shadowClock > 0.12) { sun.shadow.needsUpdate = true; shadowClock = 0; }
+    // One beat for every moving thing, and a last redraw once all is still
+    if (state.shadowFor > 0) { state.shadowFor -= dt; moving = true; }
+    shadowClock += dt; if (moving ? shadowClock > 0.16 : moved) { sun.shadow.needsUpdate = true; shadowClock = 0; } moved = moving;
   }
   return { scene, tex, statics, dynamics, fx, mats, builders, anchors, slots: SLOTS, state, update, sun, masks, monolith, beam, statue, energy, signs, frames, regions, flora, pool, layout: { ISLANDS, REGIONS, byId } };
 }

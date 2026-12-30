@@ -19,9 +19,17 @@ function post(b, x, y, z, h, fn) { b.within(trs(x, y, z), () => { b.prism('wood'
 
 export function wayfinding(b, signs) {
   const hub = byId.hub;
-  { // At the end of the first bridge: every island, the Arena first and largest
+  { // Where the first bridge begins: one plank across the view, naming the first stop
+    const [p, q] = ends(find('threshold', 'hub'), 'threshold'), l = Math.hypot(q.x - p.x, q.z - p.z), d = [(q.x - p.x) / l, (q.z - p.z) / l], w = find('threshold', 'hub').width / 2 + 0.6, x = p.x - d[0] * 2.4 - d[1] * w, z = p.z - d[1] * 2.4 + d[0] * w, y = ground(byId.threshold, x, z);
+    post(b, x, y, z, 2.5, () => b.within(trs(0, 0, 0, Math.atan2(-d[0], -d[1])), () => {
+      b.box('wood', 0, 1.62, 0.1, 1.72, 0.74, 0.055, { c: 0.012, nc: true }); b.prism('orange', [[-0.72, 1.85], [-0.55, 2.1], [-0.38, 1.85], [-0.38, 2.0], [-0.55, 2.25], [-0.72, 2.0]], 0.02, { z: 0.137, c: 0.003, nc: true });
+      signs.text(b, 'Arena', 0.22, 1.98, 0.131, 0.22, { center: true }); signs.text(b, 'Yıldız Stallions', 0.22, 1.76, 0.131, 0.1, { center: true });
+    }));
+  }
+  { // At the end of the first bridge: only the first stop, pointing right. The other islands share a smaller post further in, off the main line
     const [p, q] = ends(find('threshold', 'hub'), 'hub'), l = Math.hypot(p.x - q.x, p.z - q.z), d = [(p.x - q.x) / l, (p.z - q.z) / l], w = find('threshold', 'hub').width / 2 + 1.25, x = p.x + d[0] * 7.3 - d[1] * w, z = p.z + d[1] * 7.3 + d[0] * w;
-    post(b, x, ground(hub, x, z), z, 3.35, () => REGIONS.map((r) => byId[r.id]).forEach((r, i) => { const l2 = Math.hypot(r.x - x, r.z - z); board(b, signs, r.name, 3.05 - i * 0.385 - (i ? 0.08 : 0), (r.x - x) / l2, (r.z - z) / l2, i ? 0.92 : 1.3); }));
+    post(b, x, ground(hub, x, z), z, 2.75, () => { board(b, signs, 'Arena', 2.35, 1, 0, 1.9); board(b, signs, 'Yıldız Stallions', 1.83, 1, 0, 0.95); b.box('orange', 0, 1.38, 0, 0.19, 0.1, 0.19, { c: 0.01, nc: true }); });
+    const x2 = -13.4, z2 = 32.6; post(b, x2, ground(hub, x2, z2), z2, 2.75, () => REGIONS.slice(1).map((r) => byId[r.id]).forEach((r, i) => { const l2 = Math.hypot(r.x - x2, r.z - z2); board(b, signs, r.name, 2.5 - i * 0.36, (r.x - x2) / l2, (r.z - z2) / l2, 0.85); }));
   }
   REGIONS.forEach((r, i) => { // Each island: onwards along the route, and home
     const br = find(r.id, 'hub'), [p, q] = ends(br, r.id), l = Math.hypot(p.x - q.x, p.z - q.z), d = [(p.x - q.x) / l, (p.z - q.z) / l], w = br.width / 2 + 0.95, x = p.x + d[0] * 4.6 - d[1] * w, z = p.z + d[1] * 4.6 + d[0] * w, next = REGIONS[i + 1], nb = next && find(r.id, next.id);

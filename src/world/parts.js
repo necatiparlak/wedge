@@ -66,10 +66,18 @@ export function domeSoup(r, th, door, lon = 120, lat = 38, oculus = 0.13) {
     const a = (i / lon) * Math.PI * 2, e = -0.12 + ((Math.PI / 2 - oculus + 0.12) * j) / lat, c = Math.cos(e);
     return { p: [R * c * Math.sin(a), R * Math.sin(e), R * c * Math.cos(a)], n: [c * Math.sin(a), Math.sin(e), c * Math.cos(a)], u: [a * r * 0.6, e * r] };
   };
-  const cut = (q) => q.p[2] > 0 && Math.abs(q.p[0]) < door.w && q.p[1] < door.h;
-  for (const [R, sg] of [[r, 1], [r - th, -1]]) for (let i = 0; i < lon; i++) for (let j = 0; j < lat; j++) {
-    const q = [P(R, i, j), P(R, i + 1, j), P(R, i + 1, j + 1), P(R, i, j + 1)]; if (q.some(cut)) continue;
-    const n = q.map((k) => k.n.map((v) => v * sg)); s.quad(q[0].p, q[1].p, q[2].p, q[3].p, n[0], n[1], n[2], n[3], q.map((k) => k.u));
+  // The opening follows the arch exactly: cells on its edge are split and their inner corners pulled onto the curve
+  const cut = (q) => q.p[2] > 0 && Math.abs(q.p[0]) < door.w && (q.p[1] < door.h || Math.hypot(q.p[0], q.p[1] - door.h) < door.w);
+  const snap = (q, R) => {
+    if (!cut(q)) return q; let [x, y] = q.p; if (y < door.h) x = door.w * (x < 0 ? -1 : 1); else { const k = door.w / (Math.hypot(x, y - door.h) || 1); x *= k; y = door.h + (y - door.h) * k; }
+    return { ...q, p: [x, y, Math.sqrt(R * R - x * x - y * y)] };
+  };
+  for (const [R, sg] of [[r, 1], [r - th, -1]]) {
+    const cell = (i, j, d) => [P(R, i, j), P(R, i + d, j), P(R, i + d, j + d), P(R, i, j + d)], put = (q) => { const n = q.map((k) => k.n.map((v) => v * sg)); s.quad(q[0].p, q[1].p, q[2].p, q[3].p, n[0], n[1], n[2], n[3], q.map((k) => k.u)); };
+    for (let i = 0; i < lon; i++) for (let j = 0; j < lat; j++) {
+      const q = cell(i, j, 1), n = q.filter(cut).length; if (n === 4) continue; if (!n) { put(q); continue; }
+      for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) { const f = cell(i + a / 5, j + b / 5, 1 / 5); if (!f.every(cut)) put(f.map((k) => snap(k, R))); }
+    }
   }
   return s;
 }
@@ -77,7 +85,7 @@ export function dome(b, mat, x, z, r, ry, o = {}) {
   const w = o.w ?? 1.35, h = o.h ?? 2.0;
   b.pad?.(x, z, r + 1.5);
   b.within(trs(x, 0, z, ry), () => {
-    b.add(mat, domeSoup(r, 0.35, { w: w + 0.12, h: h + w + 0.1 }));
+    b.add(mat, domeSoup(r, 0.35, { w: w + 0.02, h }));
     const zf = Math.sqrt(r * r - w * w), ring = arcSoup([[w, -0.95], [w + 0.62, -0.95], [w + 0.62, 0.95], [w, 0.95]], -Math.PI / 2, Math.PI / 2, 28);
     b.add(o.trim ?? mat, ring, trs(0, h, zf - 0.1, 0, -Math.PI / 2));
     for (const s of [-1, 1]) b.box(o.trim ?? mat, s * (w + 0.31), -1, zf - 0.1, 0.62, h + 1.02, 1.9, { c: 0.03 });

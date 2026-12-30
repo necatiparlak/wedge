@@ -13,17 +13,30 @@ function placeholder(label, w, h) {
 }
 
 export class Content {
-  constructor(renderer, mats) { this.mats = mats; this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); this.loader = new THREE.TextureLoader(); this.cache = new Map(); }
+  constructor(renderer, mats) { this.mats = mats; this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); this.renderer = renderer; this.cache = new Map(); this.queue = Promise.resolve();
+    this.loader = new THREE.ImageBitmapLoader(); this.loader.setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); // decoded away from the main thread
+  }
+  /** Files reach the GPU one at a time, so arriving work never stalls a frame. */
+  upload(map, image) { map.dispose(); map.image = image; map.flipY = false; map.needsUpdate = true; return (this.queue = this.queue.then(() => { this.renderer.initTexture(map); return new Promise((r) => setTimeout(r, 24)); })); }
+  /** Gives a copy under examination its full-size artwork. Call the returned function to free it again. */
+  sharpen(obj) {
+    let open = true; const made = [], by = new Map(); obj.traverse((m) => { const hi = m.material?.userData?.hi; if (hi) by.set(m.material, [...(by.get(m.material) ?? []), m]); });
+    for (const [old, meshes] of by) this.loader.loadAsync(ROOT + old.userData.hi).then((image) => {
+      if (!open) { image.close?.(); return; } const map = new THREE.Texture(image); map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.aniso; map.needsUpdate = true; this.renderer.initTexture(map);
+      const mat = old.clone(); mat.onBeforeCompile = old.onBeforeCompile; mat.customProgramCacheKey = old.customProgramCacheKey; mat.map = map; if (old.emissiveMap) mat.emissiveMap = map; for (const m of meshes) m.material = mat; made.push(() => { map.dispose(); mat.dispose(); image.close?.(); });
+    }).catch(() => console.warn(`Could not load ${old.userData.hi}`));
+    return () => { open = false; for (const f of made) f(); };
+  }
   /** Returns { map, aspect, ready }. The placeholder is replaced in place once the file has loaded. */
   texture(item) {
     const key = item.file ?? item.path; let e = this.cache.get(key); if (e) return e;
-    const map = new THREE.CanvasTexture(item.file ? document.createElement('canvas') : placeholder(item.path, item.width, item.height)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.aniso;
+    const map = new THREE.CanvasTexture(item.file ? Object.assign(document.createElement('canvas'), { width: 1, height: 1 }) : placeholder(item.path, item.width, item.height)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = this.aniso;
     e = { map, aspect: item.width / item.height, placeholder: !item.file, ready: Promise.resolve() }; this.cache.set(key, e);
-    if (item.file) e.ready = this.loader.loadAsync(ROOT + item.file).then((t) => { map.image = t.image; map.needsUpdate = true; }).catch(() => { console.warn(`Could not load ${item.file}`); map.image = placeholder(`missing: ${item.file}`, item.width, item.height); map.needsUpdate = true; });
+    if (item.file) e.ready = this.loader.loadAsync(ROOT + item.file).then((image) => this.upload(map, image)).catch(() => { console.warn(`Could not load ${item.file}`); map.dispose(); map.flipY = true; map.image = placeholder(`missing: ${item.file}`, item.width, item.height); map.needsUpdate = true; });
     return e;
   }
   /** Artwork stays readable in shade: part of it is self-lit, the rest takes the light of the place. */
-  material(item, o = {}) { const { map } = this.texture(item); return new THREE.MeshStandardMaterial({ name: `art_${item.path}`, map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: o.glow ?? 0.32, color: 0xb4b4b4, roughness: 0.62, side: o.side ?? THREE.FrontSide }); }
+  material(item, o = {}) { const { map } = this.texture(item); const m = new THREE.MeshStandardMaterial({ name: `art_${item.path}`, map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: o.glow ?? 0.32, color: 0xb4b4b4, roughness: 0.62, side: o.side ?? THREE.FrontSide }); m.userData.hi = item.hi; return m; }
   /** A framed panel of the given height, centred on its origin, facing +Z. Both sides carry the work unless back is false. */
   panel(item, height, o = {}) {
     const { aspect } = this.texture(item), w = height * aspect, t = o.t ?? Math.max(0.02, height * 0.014), f = o.frame ?? height * 0.012, g = new THREE.Group(); g.name = `Panel_${item.path}`;

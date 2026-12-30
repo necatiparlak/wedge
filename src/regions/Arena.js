@@ -92,7 +92,7 @@ export class Arena extends Region {
     tl.call(8.9, () => { this.state = 'done'; this.finish('stone'); this.startCarousel(); }, 'arena'); // about a second after the last work has settled
   }
   startCarousel() { if (this.carouselOn) return; this.carouselOn = true; this.posts.forEach((q) => { q.p.visible = true; this.ctx.tl.add(q.i * 0.55, 3.4, (k) => { q.k = k; }, { id: 'arena' }); }); }
-  inspect(p, it) { this.haltT = 1; this.ctx.inspector.open(this.ctx.camera, { source: p, region: this.id, flat: true, fit: 1.45, onClose: () => { this.haltT = 0; } }); if (it.title) this.ctx.hud.notice(it.title); }
+  inspect(p, it) { this.haltT = 1; this.ctx.inspector.open(this.ctx.camera, { source: p, region: this.id, flat: true, fit: 1.45, hires: (q) => this.ctx.content.sharpen(q), onClose: () => { this.haltT = 0; } }); if (it.title) this.ctx.hud.notice(it.title); }
 
   /* ---------- the field goal ---------- */
   startKick() {

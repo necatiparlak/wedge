@@ -14,8 +14,8 @@ export class Region {
   /** Builds static-looking parts into a moving group. */
   part(fn, parent = this.group, o = {}) { const g = new THREE.Group(), b = new Builder(o.name ?? `${this.id}_part`, 7); fn(b, trs); b.build(this.ctx.world.mats, g, { dynamic: true, shadow: o.shadow }); parent.add(g); return g; }
   shadows() { this.ctx.world.sun.shadow.needsUpdate = true; }
-  /** Redraws the static shadow map a few times a second for as long as something large moves. */
-  shadowsFor(sec) { const n = Math.ceil(sec / 0.15); for (let i = 1; i <= n; i++) this.ctx.tl.call(i * 0.15, () => this.shadows(), `shadow-${this.id}`); }
+  /** Something large moves for this long. World.update redraws the shadow map on one shared beat. */
+  shadowsFor(sec) { const s = this.ctx.world.state; s.shadowFor = Math.max(s.shadowFor, sec); }
   label() { return null; }
   hint() { return ''; }
   get canUseStone() { return this.state === 'idle'; }
