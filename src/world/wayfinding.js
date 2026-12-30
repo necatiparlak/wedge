@@ -1,0 +1,37 @@
+// Things that show the way because they stand there: timber signposts, small arrows beside the gates, low path lights.
+// All of it is static. The parts that follow the visitor's progress are in interact/Guide.js.
+import { BRIDGES, REGIONS, byId, terrainHeight } from './layout.js';
+import { trs } from './kit.js';
+
+const ends = (br, id) => (br.a === id ? [br.p0, br.p1] : [br.p1, br.p0]);
+const find = (a, b) => BRIDGES.find((q) => (q.a === a && q.b === b) || (q.a === b && q.b === a));
+const ground = (isl, x, z) => isl.y + terrainHeight(isl, x - isl.x, z - isl.z);
+
+/** One weathered plank cut to a point, readable from both sides, pointing along (dx, dz). */
+function board(b, signs, text, y, dx, dz, k = 1) {
+  const n = text.length * 0.125 * k + 0.5; b.within(trs(0, y, 0, Math.atan2(-dz, dx), 0, (text.length % 3 - 1) * 0.02), () => {
+    b.prism('wood', [[-0.34, -0.15 * k], [n, -0.16 * k], [n + 0.24 * k, 0.01], [n, 0.17 * k], [-0.3, 0.15 * k]], 0.055, { z: 0.09, c: 0.012, nc: true });
+    for (const [z, ry, x] of [[0.125, 0, n / 2], [-0.0 + 0.055, Math.PI, n / 2]]) signs.text(b, text, x, -0.06 * k, z, 0.135 * k, { center: true, ry });
+    for (const x of [-0.05, 0.05]) b.box('metal', x, -0.02, 0.122, 0.03, 0.03, 0.012, { c: 0, nc: true });
+  });
+}
+function post(b, x, y, z, h, fn) { b.within(trs(x, y, z), () => { b.prism('wood', [[-0.075, -0.5], [0.075, -0.5], [0.06, h], [0, h + 0.09], [-0.06, h]], 0.13, { c: 0.015 }); for (const a of [0.4, 2.3, 4.4]) b.within(trs(Math.sin(a) * 0.19, -0.05, Math.cos(a) * 0.19, a), () => b.prism('cliff', [[-0.13, 0], [0.12, 0], [0.08, 0.15], [-0.07, 0.19]], 0.2, { c: 0.03, nc: true })); fn(); }); }
+
+export function wayfinding(b, signs) {
+  const hub = byId.hub;
+  { // At the end of the first bridge: every island, the Arena first and largest
+    const [p, q] = ends(find('threshold', 'hub'), 'hub'), l = Math.hypot(p.x - q.x, p.z - q.z), d = [(p.x - q.x) / l, (p.z - q.z) / l], w = find('threshold', 'hub').width / 2 + 1.25, x = p.x + d[0] * 7.3 - d[1] * w, z = p.z + d[1] * 7.3 + d[0] * w;
+    post(b, x, ground(hub, x, z), z, 3.35, () => REGIONS.map((r) => byId[r.id]).forEach((r, i) => { const l2 = Math.hypot(r.x - x, r.z - z); board(b, signs, r.name, 3.05 - i * 0.385 - (i ? 0.08 : 0), (r.x - x) / l2, (r.z - z) / l2, i ? 0.92 : 1.3); }));
+  }
+  REGIONS.forEach((r, i) => { // Each island: onwards along the route, and home
+    const br = find(r.id, 'hub'), [p, q] = ends(br, r.id), l = Math.hypot(p.x - q.x, p.z - q.z), d = [(p.x - q.x) / l, (p.z - q.z) / l], w = br.width / 2 + 0.95, x = p.x + d[0] * 4.6 - d[1] * w, z = p.z + d[1] * 4.6 + d[0] * w, next = REGIONS[i + 1], nb = next && find(r.id, next.id);
+    post(b, x, ground(r.isl ?? byId[r.id], x, z), z, nb ? 2.45 : 2.05, () => { if (nb) { const [n] = ends(nb, r.id), m = Math.hypot(n.x - x, n.z - z); board(b, signs, next.name, 2.2, (n.x - x) / m, (n.z - z) / m, 1.05); } board(b, signs, 'The Forum', 1.78, -d[0], -d[1], 0.95); });
+  });
+  for (const br of BRIDGES) if (br.a === 'hub' || br.b === 'hub') { // Forum gates: an arrow on either side, then low lights along the path
+    const [p, q] = ends(br, 'hub'), l = Math.hypot(q.x - p.x, q.z - p.z), d = [(q.x - p.x) / l, (q.z - p.z) / l], ry = Math.atan2(-d[0], -d[1]), gate = br.a !== 'threshold' && br.b !== 'threshold';
+    for (const s of [-1, 1]) for (const t of [1.6, 5.4, 9.2]) {
+      const w = br.width / 2 + 0.42, x = p.x - d[0] * t + d[1] * w * s, z = p.z - d[1] * t - d[0] * w * s, y = ground(hub, x, z), tall = gate && t < 2, h = tall ? 1.25 : 0.62; if (Math.hypot(x, z) < 30.5) continue;
+      b.within(trs(x, y, z, ry), () => { b.prism('stone', [[-0.13, -0.4], [0.13, -0.4], [0.1, h], [-0.1, h - 0.07]], 0.16, { c: 0.015 }); for (const f of [-1, 1]) b.box('glow', 0, h - 0.16, 0.079 * f, 0.13, 0.022, 0.012, { c: 0, nc: true }); if (tall) b.prism('champagne', [[-0.075, 0.66], [0, 0.78], [0.075, 0.66], [0.075, 0.76], [0, 0.9], [-0.075, 0.76]], 0.02, { z: 0.088, c: 0.004, nc: true }); });
+    }
+  }
+}

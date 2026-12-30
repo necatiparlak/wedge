@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WEDGE</title>
+<meta name="description" content="WEDGE: a walkable portfolio world by Necati Parlak.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 4l24-2L17 30h-2z' fill='%23e0401a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/ui/hud.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="WEDGE, an interactive 3D world"></canvas>
+
+<div id="hud" aria-live="polite">
+  <div id="dot"></div>
+  <div id="mark"><svg viewBox="0 0 20 22" width="16" height="18"><path d="M1.5 1.8 18.5 1 10.6 21H9.4z"/></svg></div>
+  <p id="prompt"><kbd>E</kbd><span></span><small></small></p>
+  <p id="notice"></p>
+  <p id="place"><b></b><i></i></p>
+  <div id="gauge"><span></span><i></i><u><em>PERFECT</em></u><b></b></div>
+  <p id="big"><b></b><span></span></p>
+  <div id="actions"></div>
+  <ul id="ticks" aria-label="Regions awakened"></ul>
+</div>
+
+<main id="menu" class="intro">
+  <h1>WEDGE</h1>
+  <div id="load"><span id="step">Loading</span><i id="bar"></i></div>
+  <section id="panel" hidden>
+    <button id="enter" type="button">Enter</button>
+    <dl class="keys">
+      <div><dt>W A S D</dt><dd>Move</dd></div>
+      <div><dt>Mouse</dt><dd>Look</dd></div>
+      <div><dt>Shift</dt><dd>Run</dd></div>
+      <div><dt>Space</dt><dd>Jump</dd></div>
+      <div><dt>E</dt><dd>Interact</dd></div>
+      <div><dt>R</dt><dd>Return to start</dd></div>
+      <div><dt>Esc</dt><dd>Pause</dd></div>
+    </dl>
+    <dl class="taps">
+      <div><dt>Left thumb</dt><dd>Move</dd></div>
+      <div><dt>Right side</dt><dd>Look</dd></div>
+      <div><dt>Buttons</dt><dd>Jump, interact</dd></div>
+    </dl>
+    <form>
+      <label>Detail <select id="quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+      <label>Look speed <input id="sens" type="range" min="0.4" max="2.4" step="0.1" value="1"></label>
+      <button id="vr" type="button" hidden>Enter VR</button>
+      <label>Sound <input id="sound" type="checkbox" checked></label>
+    </form>
+  </section>
+  <p id="fail" hidden></p>
+</main>
+<div id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="t-jump" type="button" data-act="jump">Jump</button>
+  <button id="t-pause" type="button" aria-label="Pause">II</button>
+</div>
+<div id="fade"></div>
+<noscript>WEDGE needs JavaScript and WebGL 2.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
