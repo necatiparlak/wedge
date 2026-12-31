@@ -107,7 +107,7 @@ export class Signs {
   text(b, str, x, y, z, cap, o = {}) {
     const key = `${o.queso ? 'queso' : o.weight ?? 700}|${str}`; let e = this.cache.get(key);
     if (!e) {
-      const px = o.px ?? 96; this.g.font = `${o.weight ?? 700} ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
+      if (this.c.height < 4096) this.fit(4096); const px = o.px ?? 96; this.g.font = `${o.weight ?? 700} ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
       const w = Math.ceil(o.queso ? width(str) * px * 0.716 : this.g.measureText(str).width) + 8, h = Math.ceil(px * 1.12);
       if (this.x + w > 2040) { this.x = 8; this.y += this.rowH + 6; this.rowH = 0; }
       if (this.y + h > 4096) throw new Error('Sign atlas full');
@@ -119,6 +119,9 @@ export class Signs {
     s.quad([x0, y0, 0], [x0 + w, y0, 0], [x0 + w, y0 + h, 0], [x0, y0 + h, 0], [0, 0, 1], undefined, undefined, undefined, [[e.u0, e.v0], [e.u1, e.v0], [e.u1, e.v1], [e.u0, e.v1]]);
     b.add('sign', s, trs(x, y, z, o.ry ?? 0, o.flat ? -Math.PI / 2 : 0), null);
   }
+  /** Cuts the unused part of the atlas away. Coordinates keep counting on the full height. */
+  trim() { this.fit(Math.min(4096, Math.ceil((this.y + this.rowH + 8) / 128) * 128)); }
+  fit(h) { const { fillStyle, textBaseline } = this.g, c = document.createElement('canvas'), k = 4096 / h; c.width = 2048; c.height = h; const g = c.getContext('2d'); g.drawImage(this.c, 0, 0); g.fillStyle = fillStyle; g.textBaseline = textBaseline; this.c.width = this.c.height = 1; this.c = c; this.g = g; const t = this.tex; if (t) { t.dispose(); t.image = c; t.repeat.y = k; t.offset.y = 1 - k; t.needsUpdate = true; } }
   material() {
     const t = (this.tex = new THREE.CanvasTexture(this.c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     const m = new THREE.MeshStandardMaterial({ name: 'sign', map: t, transparent: true, depthWrite: false, roughness: 0.7, color: 0xf2efe8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });

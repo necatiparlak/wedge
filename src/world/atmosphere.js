@@ -185,12 +185,17 @@ export function cloudMesh(off, dat, name, facing = false, pull = 0) { // pull: m
   return m;
 }
 
+/** The renderer would pair the depth with a colour picture of the same size. This one keeps 3 bytes per texel instead of 8. */
+export function shadowTarget(sun, size) {
+  const { shadow } = sun; shadow.map?.depthTexture?.dispose(); shadow.map?.dispose(); shadow.mapSize.set(size, size); const map = (shadow.map = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })), d = (map.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedShortType));
+  d.name = 'sun.shadowMap'; d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; shadow.camera.updateProjectionMatrix(); shadow.needsUpdate = true;
+}
 export function createSun(size) {
   const sun = new THREE.DirectionalLight(new THREE.Color().setRGB(1.0, 0.80, 0.58), 6.4);
   sun.position.copy(SUN).multiplyScalar(420); sun.castShadow = true;
   const c = sun.shadow.camera; c.left = -215; c.right = 215; c.top = 150; c.bottom = -150; c.near = 60; c.far = 800;
   sun.shadow.mapSize.set(size, size); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.09; sun.shadow.radius = 1.6;
   // The world is static, so the map is only redrawn when something large moves.
-  sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true;
+  sun.shadow.autoUpdate = false; shadowTarget(sun, size);
   return sun;
 }

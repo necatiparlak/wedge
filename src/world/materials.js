@@ -26,59 +26,66 @@ const AO_INJECT = `#include <aomap_fragment>
 export const finish = { detail: true };
 /** Tangent space normal map with a second, finer reading of the same map that only shows close by. */
 const DETAIL_NORMAL = (k) => `#ifdef USE_NORMALMAP_TANGENTSPACE
-          vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;${finish.detail ? ` { vec2 u = vNormalMapUv * 5.3, gx = dFdx(u), gy = dFdy(u); if (closeUp > 0.01) mapN.xy += (textureGrad(normalMap, u, gx, gy).xy * 2.0 - 1.0) * ${k.toFixed(2)} * closeUp; }` : ''}
+          vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;${finish.detail ? ` { vec2 u = vNormalMapUv * 5.3, gx = dFdx(u), gy = dFdy(u); if (closeUp > 0.01) mapN.xy += (textureGrad(normalMap, u, gx, gy).xy * 2.0 - 1.0) * ${k} * closeUp; }` : ''}
           mapN.xy *= normalScale; normal = normalize(tbn * mapN);
         #endif`;
 
-/** amount: tonal variation, streak: water marks on walls, macro: large patches that hide the repeat, micro: pores and grain seen from close by. */
+/** The settings travel as uniforms: all weathered materials share a handful of programs instead of compiling one each.
+ * amount: tonal variation, streak: water marks on walls, macro: large patches that hide the repeat, micro: pores and grain seen from close by. */
 function weather(mat, amount = 0.5, streak = 0.5, macro = 0.4, micro = 0.6, local = false) {
   const on = finish.detail, own = (s) => (local ? s.replaceAll('vWPos', 'vLPos').replace('normalize(vNormal * mat3(viewMatrix))', 'normalize(vLN)') : s); mat.userData.weather = [amount, streak, macro, micro]; // local: the pattern belongs to the stone and moves with it
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNoise: shared.uNoise, ...roomUniforms });
+    Object.assign(sh.uniforms, { uNoise: shared.uNoise, uWx: { value: new THREE.Vector4(amount, streak, macro, micro) }, ...roomUniforms });
     if (local) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLPos, vLN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLPos = position; vLN = normal;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform sampler2D uNoise;${local ? ' varying vec3 vLPos, vLN;' : ''}\n${ROOM_GLSL}`)
+      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform sampler2D uNoise; uniform vec4 uWx;${local ? ' varying vec3 vLPos, vLN;' : ''}\n${ROOM_GLSL}`)
       .replace('#include <map_fragment>', own(`#include <map_fragment>
         vec3 wN = normalize(vNormal * mat3(viewMatrix)); float closeUp = smoothstep(17.0, 4.0, length(vViewPosition)), grit = 1.0;
         #ifdef USE_MAP
-          { vec3 avg = textureLod(map, vMapUv, 12.0).rgb + 0.02; diffuseColor.rgb *= mix(vec3(1.0), clamp((texture2D(map, vMapUv * 0.31 + 0.27).rgb + 0.02) / avg, 0.6, 1.45), ${macro.toFixed(2)});
-            ${on ? `vec2 du = vMapUv * 5.3 + 0.13, gx = dFdx(du), gy = dFdy(du); if (closeUp > 0.01) { grit = clamp(dot((textureGrad(map, du, gx, gy).rgb + 0.02) / avg, vec3(0.3333)), 0.45, 1.5); diffuseColor.rgb *= mix(1.0, grit, closeUp * ${micro.toFixed(2)}); }` : ''} }
+          { vec3 avg = textureLod(map, vMapUv, 12.0).rgb + 0.02; diffuseColor.rgb *= mix(vec3(1.0), clamp((texture2D(map, vMapUv * 0.31 + 0.27).rgb + 0.02) / avg, 0.6, 1.45), uWx.z);
+            ${on ? `vec2 du = vMapUv * 5.3 + 0.13, gx = dFdx(du), gy = dFdy(du); if (closeUp > 0.01) { grit = clamp(dot((textureGrad(map, du, gx, gy).rgb + 0.02) / avg, vec3(0.3333)), 0.45, 1.5); diffuseColor.rgb *= mix(1.0, grit, closeUp * uWx.w); }` : ''} }
         #endif
         float nA = texture2D(uNoise, vWPos.xz * 0.013 + vWPos.y * 0.009).r, nB = texture2D(uNoise, (vWPos.xz + vWPos.yx) * 0.07).g;
         float side = abs(wN.x) > abs(wN.z) ? vWPos.z : vWPos.x;
         float st = texture2D(uNoise, vec2(side * 0.21, vWPos.y * 0.011)).b * 0.65 + texture2D(uNoise, vec2(side * 0.33, vWPos.y * 0.03)).g * 0.35;
-        float upright = 1.0 - abs(wN.y), wet = smoothstep(0.46, 0.74, st) * upright * ${streak.toFixed(2)};
-        diffuseColor.rgb *= mix(1.0, 0.58 + 0.84 * (nA * 0.6 + nB * 0.4), ${amount.toFixed(2)});
+        float upright = 1.0 - abs(wN.y), wet = smoothstep(0.46, 0.74, st) * upright * uWx.y;
+        diffuseColor.rgb *= mix(1.0, 0.58 + 0.84 * (nA * 0.6 + nB * 0.4), uWx.x);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.60, 0.59, 0.57), wet);
-        float damp = smoothstep(0.46, 0.68, nA + (nB - 0.5) * 0.35) * upright * ${(streak * 0.55).toFixed(2)} * (0.35 + 0.65 * max(dot(wN.xz, vec2(0.90, 0.43)), 0.0)); // shaded sides stay damp longer
+        float damp = smoothstep(0.46, 0.68, nA + (nB - 0.5) * 0.35) * upright * uWx.y * 0.55 * (0.35 + 0.65 * max(dot(wN.xz, vec2(0.90, 0.43)), 0.0)); // shaded sides stay damp longer
         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.76, 0.81, 0.70), damp);
-        float dust = smoothstep(0.8, 0.96, wN.y) * smoothstep(0.42, 0.7, nB) * ${(amount * 0.6).toFixed(2)}; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.80, 0.76, 0.68), dust);`) + (local ? `
+        float dust = smoothstep(0.8, 0.96, wN.y) * smoothstep(0.42, 0.7, nB) * uWx.x * 0.6; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.80, 0.76, 0.68), dust);`) + (local ? `
         { float rad = length(vLPos.xz), ang = atan(vLPos.x, vLPos.z); vec2 sk = vec2(ang * max(rad, 1.0), upright > 0.5 ? vLPos.y : rad);
           diffuseColor.rgb *= 0.72 + 0.56 * texture2D(uNoise, vec2(ang * 0.21, rad * 0.004 + 0.31)).r; // every stone was cut from a slightly different bed
           float va = abs(texture2D(uNoise, sk * vec2(0.036, 0.055)).g - 0.5), vb = abs(texture2D(uNoise, sk.yx * vec2(0.09, 0.07) + 0.4).r - 0.5), keep = smoothstep(0.40, 0.60, texture2D(uNoise, sk * 0.021 + 0.7).b);
           float line = max(1.0 - smoothstep(0.0, 0.011, va), (1.0 - smoothstep(0.0, 0.007, vb)) * 0.7) * keep, lip = (1.0 - smoothstep(0.011, 0.040, va)) * keep; diffuseColor.rgb *= 1.0 + 0.30 * lip; diffuseColor.rgb *= 1.0 - 0.72 * line;
           float chip = smoothstep(0.66, 0.74, texture2D(uNoise, sk * 0.16).g); diffuseColor.rgb *= mix(vec3(1.0), vec3(1.26, 1.22, 1.16), chip * 0.6); }` : ''))
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (0.80 + 0.42 * nB) * mix(1.0, 1.35 - 0.35 * grit, closeUp * 0.7) - wet * 0.16 - damp * 0.08 + dust * 0.15, 0.04, 1.0);`)
-      .replace('#include <normal_fragment_maps>', DETAIL_NORMAL(0.9 * micro))
+      .replace('#include <normal_fragment_maps>', DETAIL_NORMAL('0.9 * uWx.w'))
       .replace('#include <aomap_fragment>', AO_INJECT);
   };
-  mat.customProgramCacheKey = () => `weather${amount}_${streak}_${macro}_${micro}_${local}`;
+  mat.customProgramCacheKey = () => `weather${local}`;
   return mat;
 }
 /** The same stone for something that moves. */
 export const loose = (mat) => { const m = mat.clone(), [a, b, c, d] = mat.userData.weather; return weather(m, a, b, c, d, true); };
 
-export async function loadTextures(renderer, onProgress) {
-  const loader = new THREE.TextureLoader(), tex = {}, aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+/** The same picture with its own repeat. Shares the copy on the GPU; the picture itself has already been let go. */
+export function share(t) { const v = t.source.version, c = t.clone(); t.source.version = v; return c; }
+
+/** Four at a time: decoded, sent to the GPU and released, so loading never holds all pictures in memory at once. */
+export async function loadTextures(renderer, lite, onProgress) {
+  const loader = new THREE.ImageBitmapLoader(), tex = {}, aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const names = ['concrete', 'concrete_board', 'dark_stone', 'marble', 'paving', 'cliff', 'grass', 'soil', 'dark_metal', 'champagne', 'plaster', 'bark'];
   const jobs = names.flatMap((n) => ['basecolor', 'normal', 'orm'].map((k) => [`${n}_${k}`, k === 'basecolor']));
   jobs.push(['foliage', true], ['water_normal', false]);
-  let done = 0;
-  await Promise.all(jobs.map(async ([file, srgb]) => {
-    const t = await loader.loadAsync(`${BASE}${file}.webp`);
+  loader.setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); const total = jobs.length; let done = 0;
+  const get = async (url) => { try { return await loader.loadAsync(url); } catch { await new Promise((r) => setTimeout(r, 1200)); return loader.loadAsync(`${url}?again`); } };
+  const work = async () => { for (let job; (job = jobs.shift());) {
+    const [file, srgb] = job, image = await get(`${BASE}${lite ? 'lite/' : ''}${file}.webp`), t = new THREE.Texture(image); t.flipY = false; t.name = file;
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    tex[file] = t; onProgress?.(++done / jobs.length);
-  }));
+    t.needsUpdate = true; renderer.initTexture(t); image.close?.(); tex[file] = t; onProgress?.(++done / total);
+  } };
+  await Promise.all([work(), work(), work(), work()]);
   return tex;
 }
 
@@ -87,7 +94,7 @@ export const tactileGoal = { value: new THREE.Vector4(0, -999, 0, 0) };
 
 export function createMaterials(tex) {
   const std = (name, set, tile, o = {}, w = [0.5, 0.5]) => {
-    const t = (k) => { const c = tex[`${set}_${k}`].clone(); c.repeat.set(1 / tile, 1 / tile); return c; };
+    const t = (k) => { const c = share(tex[`${set}_${k}`]); c.repeat.set(1 / tile, 1 / tile); return c; };
     const orm = t('orm');
     const m = new THREE.MeshStandardMaterial({
       map: t('basecolor'), normalMap: t('normal'), roughnessMap: orm, metalnessMap: orm, aoMap: orm,
@@ -161,7 +168,7 @@ export function energyMaterial(originDist = 150) {
 
 /** Terrain: grass, worn soil and stone paths, blended from a baked mask (R path, G built-over, B contact shade). */
 export function terrainMaterial(tex, island, mask, tint = 0xffffff, shore = -9999) { // shore: height of open water; ground near and below it is wet
-  const t = (n, tile) => { const c = tex[n].clone(); c.repeat.set(1 / tile, 1 / tile); return c; };
+  const t = (n, tile) => { const c = share(tex[n]); c.repeat.set(1 / tile, 1 / tile); return c; };
   const m = new THREE.MeshStandardMaterial({ name: `terrain_${island.id}`, map: t('grass_basecolor', 4), normalMap: t('grass_normal', 4), roughness: 0.95, metalness: 0, color: tint });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
@@ -199,12 +206,12 @@ export function terrainMaterial(tex, island, mask, tint = 0xffffff, shore = -999
 export function cliffMaterial(tex, scale = 0.11) {
   const m = new THREE.MeshStandardMaterial({ name: 'cliff', map: tex.cliff_basecolor, normalMap: tex.cliff_normal, roughness: 0.92, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNoise: shared.uNoise, uGrass: { value: tex.grass_basecolor }, ...roomUniforms });
+    Object.assign(sh.uniforms, { uNoise: shared.uNoise, uGrass: { value: tex.grass_basecolor }, uScale: { value: scale }, ...roomUniforms });
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform sampler2D uNoise, uGrass;\n${ROOM_GLSL}`)
+      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform sampler2D uNoise, uGrass; uniform float uScale;\n${ROOM_GLSL}`)
       .replace('#include <map_fragment>', `
         vec3 wN = normalize(vNormal * mat3(viewMatrix)); vec3 bl = pow(abs(wN), vec3(5.0)); bl /= bl.x + bl.y + bl.z;
-        vec3 q = vWPos * ${scale.toFixed(3)}; q.y += (texture2D(uNoise, vWPos.xz * 0.012).r - 0.5) * 0.08;
+        vec3 q = vWPos * uScale; q.y += (texture2D(uNoise, vWPos.xz * 0.012).r - 0.5) * 0.08;
         vec3 ca = texture2D(map, q.zy).rgb * bl.x + texture2D(map, q.xy).rgb * bl.z + texture2D(map, q.xz).rgb * bl.y;
         vec3 cb = texture2D(map, q.zy * 0.27 + 0.4).rgb * bl.x + texture2D(map, q.xy * 0.27 + 0.4).rgb * bl.z + texture2D(map, q.xz * 0.27).rgb * bl.y;
         float n1 = texture2D(uNoise, vWPos.xz * 0.02 + vWPos.y * 0.03).r, n2 = texture2D(uNoise, (vWPos.xz + vWPos.yy) * 0.11).g, steep = 1.0 - abs(wN.y), run = abs(wN.x) > abs(wN.z) ? vWPos.z : vWPos.x;
@@ -231,7 +238,7 @@ export function cliffMaterial(tex, scale = 0.11) {
         normal = normalize((viewMatrix * vec4(normalize(wN + w * mix(1.7, 0.8, moss)), 0.0)).xyz); }`)
       .replace('#include <aomap_fragment>', AO_INJECT);
   };
-  m.customProgramCacheKey = () => `cliff${scale}`;
+  m.customProgramCacheKey = () => 'cliff';
   return m;
 }
 
@@ -239,16 +246,16 @@ export function cliffMaterial(tex, scale = 0.11) {
 export function sculptMaterial(tex, set, color, scale = 0.2) {
   const m = new THREE.MeshStandardMaterial({ name: 'sculpt', map: tex[`${set}_basecolor`], normalMap: tex[`${set}_normal`], color, roughness: 0.86, metalness: 0, vertexColors: true });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNoise: shared.uNoise, ...roomUniforms }); sh.fragmentShader = sh.fragmentShader
-      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform sampler2D uNoise;\n${ROOM_GLSL}`)
-      .replace('#include <map_fragment>', `vec3 wN = normalize(vNormal * mat3(viewMatrix)), bl = pow(abs(wN), vec3(4.0)); bl /= bl.x + bl.y + bl.z; vec3 q = vWPos * ${scale.toFixed(4)};
-        vec3 tx = texture2D(map, q.zy).rgb * bl.x + texture2D(map, q.xy).rgb * bl.z + texture2D(map, q.xz).rgb * bl.y; float nA = texture2D(uNoise, (vWPos.xz + vWPos.yy) * ${(scale * 0.16).toFixed(4)}).r; diffuseColor.rgb *= tx * (0.72 + 0.5 * nA);`)
+    Object.assign(sh.uniforms, { uNoise: shared.uNoise, uScale: { value: scale }, ...roomUniforms }); sh.fragmentShader = sh.fragmentShader
+      .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\nuniform sampler2D uNoise; uniform float uScale;\n${ROOM_GLSL}`)
+      .replace('#include <map_fragment>', `vec3 wN = normalize(vNormal * mat3(viewMatrix)), bl = pow(abs(wN), vec3(4.0)); bl /= bl.x + bl.y + bl.z; vec3 q = vWPos * uScale;
+        vec3 tx = texture2D(map, q.zy).rgb * bl.x + texture2D(map, q.xy).rgb * bl.z + texture2D(map, q.xz).rgb * bl.y; float nA = texture2D(uNoise, (vWPos.xz + vWPos.yy) * uScale * 0.16).r; diffuseColor.rgb *= tx * (0.72 + 0.5 * nA);`)
       .replace('#include <color_fragment>', 'float vAO = vColor.r; diffuseColor.rgb *= mix(0.55, 1.0, vAO);')
       .replace('#include <normal_fragment_maps>', `{ vec3 a = texture2D(normalMap, q.zy).xyz * 2.0 - 1.0, b = texture2D(normalMap, q.xz).xyz * 2.0 - 1.0, c = texture2D(normalMap, q.xy).xyz * 2.0 - 1.0;
         normal = normalize((viewMatrix * vec4(normalize(wN + (vec3(0.0, a.y, a.x) * bl.x + vec3(b.x, 0.0, b.y) * bl.y + vec3(c.x, c.y, 0.0) * bl.z) * 0.55), 0.0)).xyz); }`)
       .replace('#include <aomap_fragment>', AO_INJECT + '\n reflectedLight.indirectDiffuse *= vAO; reflectedLight.indirectSpecular *= vAO;');
   };
-  m.customProgramCacheKey = () => `sculpt${scale}`; return m;
+  m.customProgramCacheKey = () => 'sculpt'; return m;
 }
 
 /** Weathered stone for the hand above the Forum. Vertex colours: r shade, g relief (0.5 flat), b distance along the arm, a the sun's own shadow. */

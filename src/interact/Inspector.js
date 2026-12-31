@@ -26,7 +26,7 @@ export class Inspector {
     obj.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; } }); obj.matrixAutoUpdate = true; obj.visible = true; this.scene.add(obj);
     const exact = (o.flat || o.face) && !this.xr?.(), plain = []; // prints are shown unlit and ungraded, exactly as designed
     if (exact) obj.traverse((m) => { const w = m.material; if (m.isMesh && w?.isMeshStandardMaterial && w.map && /^art_/.test(w.name)) { const q = new THREE.MeshBasicMaterial({ name: w.name, map: w.map, side: w.side, fog: false }); q.userData.hi = w.userData.hi; m.material = q; plain.push(q); } });
-    const release = o.hires?.(obj), st = { yaw: 0, pitch: 0, z: 1, tz: 1, vy: 0, vp: 0, px: 0, py: 0, k: 0 }, at = eye.clone().addScaledVector(dir, dist);
+    const release = (o.hires ?? this.hires)?.(obj), st = { yaw: 0, pitch: 0, z: 1, tz: 1, vy: 0, vp: 0, px: 0, py: 0, k: 0 }, at = eye.clone().addScaledVector(dir, dist);
     const right = V(-dir.z, 0, dir.x).normalize(), up = V().crossVectors(right, dir).normalize();
     src.visible = false; this.focus(1, exact ? 1 : 0); this.audio?.play('stone_note_6_A4', 0.12, false, 1.6);
     const place = (k) => {

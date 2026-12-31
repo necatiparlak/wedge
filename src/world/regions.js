@@ -150,9 +150,16 @@ export function block({ b, signs, dyn, mats, plaza }) {
     [-6.3, -5.2, 1.8, 11, 5.4, 0, 'gloss'], [6.6, -4.8, 2.4, 19, 6.2, 0.02, 'stone'], [-10.6, -12.2, 2.6, 21, 6, -0.03, 'stone'], [10.2, -12, 2.0, 13, 5.2, 0, 'gloss'],
     [-12.5, 4.6, 3, 12, 7, 0.06, 'stone'], [13, -1.5, 3.4, 14, 8, -0.05, 'stone'], [-13.5, -6.5, 3.6, 24, 6.5, 0.02, 'stone'], [13.4, -11.5, 4, 26, 6, 0.03, 'stone'],
     [-12, 14, 2.4, 6, 4, 0.3, 'board'], [12.4, 9.5, 2.2, 7, 4.6, -0.2, 'stone'], [-19, 0, 2.6, 9, 5, 0.2, 'stone'], [19.5, -8, 2.8, 11, 5, -0.25, 'stone']];
-  for (const [x, z, w, h, d, ry, m] of S) {
-    b.box(m, x, -2, z, w, h + 2, d, { ry, c: 0.05 }); b.within(trs(x, 0, z, ry), () => { const s = x > 0 ? -1 : 1; b.box('block_led', s * (w / 2 + 0.1), 0.04, 0, 0.05, 0.05, d * 0.94, { c: 0, nc: true }); b.box('metal', s * (w / 2 + 0.1), 0.0, 0, 0.16, 0.04, d * 0.96, { c: 0, nc: true }); });
-    b.within(trs(x, 0, z, ry), () => { const s = x > 0 ? -1 : 1; if (h > 10) { b.box('metal', s * (w / 2 + 0.03), 3.6, 0, 0.08, 0.14, d + 0.1, { c: 0, nc: true }); for (let i = 0; i < 3; i++) if (R() < 0.75) b.box('glow', s * (w / 2 + 0.01), 5.5 + R() * (h - 8), (R() - 0.5) * d * 0.7, 0.03, 1.4 + R() * 1.6, 0.05, { c: 0, nc: true }); } });
+  // These three stood between the arena bridge and the runway: now open steel gates on a low stone foot, so the way in shows what waits inside
+  const open = new Set([S[3], S[9], S[13]]);
+  const gate = (x, z, w, h, d, ry) => b.within(trs(x, 0, z, ry), () => {
+    b.box('stone', 0, -2, 0, w, 2.45, d, { c: 0.05 }); const top = Math.min(h, 7), n = Math.round(d / 1.15), e = d / 2 - 0.11;
+    for (const s of [-1, 1]) b.box('metal', 0, 0.4, s * e, 0.22, top - 0.4, 0.22, { c: 0.02 }); b.box('metal', 0, top - 0.22, 0, 0.22, 0.22, d, { c: 0.02, nc: true });
+    for (let i = 1; i < n; i++) b.box('metal', 0, 0.4, -e + (2 * e * i) / n, 0.05, top - 0.6, 0.05, { c: 0 }); for (const y of [1.5, 3.6]) b.box('metal', 0, y, 0, 0.06, 0.05, d - 0.3, { c: 0, nc: true });
+  });
+  for (const s of S) {
+    const [x, z, , h, d, ry, m] = s, solid = !open.has(s), w = s[2] * (solid ? 1 : 0.5); if (!solid) gate(x, z, w, h, d, ry); else b.box(m, x, -2, z, w, h + 2, d, { ry, c: 0.05 }); b.within(trs(x, 0, z, ry), () => { const s = x > 0 ? -1 : 1; b.box('block_led', s * (w / 2 + 0.1), 0.04, 0, 0.05, 0.05, d * 0.94, { c: 0, nc: true }); b.box('metal', s * (w / 2 + 0.1), 0.0, 0, 0.16, 0.04, d * 0.96, { c: 0, nc: true }); });
+    b.within(trs(x, 0, z, ry), () => { const s = x > 0 ? -1 : 1; if (h > 10) { const put = (...a) => solid && b.box(...a); put('metal', s * (w / 2 + 0.03), 3.6, 0, 0.08, 0.14, d + 0.1, { c: 0, nc: true }); for (let i = 0; i < 3; i++) if (R() < 0.75) put('glow', s * (w / 2 + 0.01), 5.5 + R() * (h - 8), (R() - 0.5) * d * 0.7, 0.03, 1.4 + R() * 1.6, 0.05, { c: 0, nc: true }); } });
   }
   frame(b, 'block-07', -5.02, 1.1, 8, PI / 2, 3.2, 2.0); frame(b, 'block-08', 5.52, 1.1, 9.5, -PI / 2, 3.2, 2.0);
   // Rails overhead
@@ -176,7 +183,7 @@ export function block({ b, signs, dyn, mats, plaza }) {
   const spots = [[0, 5.2, 6.5, 150], [0, 5.2, -4, 110], [-5.2, 3.9, -22.6, 620], [5.2, 3.9, -22.6, 620]].map(([x, y, z, max]) => Object.assign(light(b, x, y, z, [1, 0.88, 0.74], 0, 15), { max }));
   // Turning mirrors
   const mir = [[-3.7, 5], [3.7, -1.5], [-3.7, -8], [3.7, -10.2]].map(([x, z], i) => { const m = dynamicBox(mats.mirror, 1.5, 4.6, 0.09, 0.02); m.position.set(x, 2.65, z); dyn.add(m); b.cyl('metal', x, 0, z, 0.3, 0.3, 0.32, 20); return { m, i }; });
-  return { anchor: V(0, 0.27, 13.2), walls: S, mirrors: mir, led: mats.block_led, spots, update(t, k) { for (const { m, i } of mir) m.rotation.y = (i % 2 ? -1 : 1) * (0.25 + k * PI * 1.0) + k * Math.sin(t * 0.25 + i) * 0.7; } };
+  return { anchor: V(0, 0.27, 13.2), walls: S.filter((s) => !open.has(s)), mirrors: mir, led: mats.block_led, spots, update(t, k) { for (const { m, i } of mir) m.rotation.y = (i % 2 ? -1 : 1) * (0.25 + k * PI * 1.0) + k * Math.sin(t * 0.25 + i) * 0.7; } };
 }
 
 /* ---------------------------------------------------------------- CUBES */

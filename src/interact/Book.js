@@ -24,12 +24,12 @@ export class Book {
     this.leaf = [0, 1].map((k) => { const m = new THREE.Mesh(grid(this.W, H, this.W), this.paper); m.userData.noFit = true; m.visible = false; this.body.add(m); return m; }); this.show();
   }
   dims(item) { const a = item.width / item.height, s = Math.min(this.W / a, this.H); return [s * a, s]; }
-  mat(item) { return new THREE.MeshBasicMaterial({ map: this.content.texture(item).map, vertexColors: true, color: new THREE.Color().setScalar(1.25) }); } // even light, so every page reads the same
+  mat(item) { return new THREE.MeshBasicMaterial({ map: this.content.page(item).map, vertexColors: true, color: new THREE.Color().setScalar(1.25) }); } // even light, so every page reads the same
   /** Items on the left and right for the current position. */
   pair(i = this.i) { return this.spread ? [this.seq[i * 2 - 1] ?? null, this.seq[i * 2] ?? null] : [null, this.seq[i] ?? null]; }
   get last() { return this.spread ? Math.floor(this.seq.length / 2) : this.seq.length - 1; }
   put(q, item) { q.cover.visible = q.block.visible = q.art.visible = !!item; if (!item) return; const [w, h] = this.dims(item); q.art.scale.set(w, h, 1); q.art.position.x = (q.s * this.W) / 2; q.art.material = this.mat(item); }
-  show() { for (const d of [1, -1]) for (const it of this.pair(this.i + d)) if (it) this.content.texture(it); const [l, r] = this.pair(); this.put(this.sides[0], l); this.put(this.sides[1], r); this.want = l && r ? 0 : r ? -this.W / 2 : this.W / 2; }
+  show() { const near = [0, 1, -1].flatMap((d) => this.pair(this.i + d)).filter(Boolean); this.content.trim(near); for (const it of near) this.content.page(it); const [l, r] = this.pair(); this.put(this.sides[0], l); this.put(this.sides[1], r); this.want = l && r ? 0 : r ? -this.W / 2 : this.W / 2; }
   label() { const n = this.seq.length - 1, one = (k) => (k <= 0 ? 'Cover' : `${k}`); if (!this.spread) return this.i === 0 ? 'Cover' : `Page ${this.i} / ${n}`; if (this.i === 0) return 'Cover'; const a = this.i * 2 - 1, b = a + 1; return b <= n ? `Pages ${one(a)}–${b} / ${n}` : `Page ${a} / ${n}`; }
   setSpread(v) { if (this.turn || v === this.spread) return; const page = this.spread ? Math.max(0, this.i * 2 - (this.i ? 1 : 0)) : this.i; this.spread = v; this.i = v ? Math.ceil(page / 2) : page; this.show(); }
   go(d) {
@@ -43,7 +43,7 @@ export class Book {
     this.x += (this.want - this.x) * (1 - Math.exp(-dt * 6)); this.body.position.x = this.x; if (!this.turn) return; const T = this.turn; T.t = Math.min(1, T.t + dt / 0.75); const e = easeInOut(T.t), th = (T.fwd ? e : 1 - e) * Math.PI;
     this.leaf.forEach((m, k) => { bend(m.geometry, this.W, 0, th, this.H * (k ? 0.0022 : 0.0034)); if (!this.spread) m.material.opacity = 1; }); if (T.t >= 1) { this.turn = null; for (const m of this.leaf) m.visible = false; this.show(); }
   }
-  dispose() { this.group.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); }
+  dispose() { this.group.traverse((m) => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } }); this.content.trim([]); }
 }
 
 /** Opens a book in front of the visitor. */

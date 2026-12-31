@@ -64,6 +64,8 @@ export class Post {
       { t: U(this.main.texture), tAO: U(this.aoA.texture), tRay: U(this.ray.texture), tBl: U(this.up[0].texture), uTime: U(0), uFade: U(1), uExp: U(1.28), uAO: U(quality.ao ? 1 : 0), uRes: U(new THREE.Vector2()), tD: U(this.main.depthTexture), uFocus: U(0), uTrue: U(0), uTone: U(0), uNF: U(new THREE.Vector2(0.08, 5200)) }); this.focusTo = 0;
   }
 
+  /** Takes up changed settings: samples and contact shade. */
+  setDetail() { this.main.dispose(); this.main.samples = this.q.msaa; this.mOut.uniforms.uAO.value = this.q.ao ? 1 : 0; }
   setSize(w, h) {
     this.w = w; this.h = h; this.main.setSize(w, h);
     const s = (t, k) => t.setSize(Math.max(1, Math.round(w / k)), Math.max(1, Math.round(h / k)));

@@ -4,7 +4,6 @@ import { shared } from './atmosphere.js';
 import { prismSoup } from './kit.js';
 
 export const ink = { uInk: { value: -4 }, uInkC: { value: new THREE.Vector2() } };
-const C = (h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; };
 // Two papers per material and a printed surface: 0 dots, 1 corrugated card, 2 hatching, 3 plain
 const PAPERS = {
   concrete: ['#efe5cf', '#e2d2b0', 0], concrete_warm: ['#f0d9a8', '#e9c37c', 0], board: ['#c89c63', '#b78850', 1], marble: ['#f6f1e4', '#dbe3e8', 2], stone: ['#23262e', '#2b3a63', 2], gloss: ['#1c1e24', '#2b3a63', 3],
@@ -15,24 +14,24 @@ const PAPERS = {
 export function illustrate(mat, key, o = {}) {
   const [a, b, print] = PAPERS[key] ?? PAPERS.concrete, before = mat.onBeforeCompile, was = mat.customProgramCacheKey?.() ?? '';
   mat.onBeforeCompile = (sh, r) => {
-    before?.call(mat, sh, r); Object.assign(sh.uniforms, ink, { uNoise: shared.uNoise });
+    before?.call(mat, sh, r); Object.assign(sh.uniforms, ink, { uNoise: shared.uNoise, uPapA: { value: new THREE.Color(a) }, uPapB: { value: new THREE.Color(b) }, uPrint: { value: print } });
     const decl = /uniform sampler2D [^;]*uNoise/.test(sh.fragmentShader) ? '' : 'uniform sampler2D uNoise;';
-    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${decl}\nuniform float uInk; uniform vec2 uInkC;`).replace('#include <opaque_fragment>', `{
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${decl}\nuniform float uInk, uPrint; uniform vec2 uInkC; uniform vec3 uPapA, uPapB;`).replace('#include <opaque_fragment>', `{
         vec3 iN = abs(normalize(vNormal * mat3(viewMatrix))); vec2 iu = iN.y > 0.6 ? vWPos.xz : iN.x > iN.z ? vWPos.zy : vWPos.xy; float iw = texture2D(uNoise, iu * 0.09).r;
         float front = ${o.always ? '9.0' : 'uInk - distance(vWPos.xz, uInkC) + (texture2D(uNoise, vWPos.xz * 0.03 + vWPos.y * 0.02).r - 0.5) * 9.0'}, inkK = smoothstep(0.0, 0.25, front), fw = clamp(1.0 - fwidth(iu.x + iu.y) * 5.0, 0.0, 1.0);
         if (inkK > 0.0) {
           vec2 cell = iu / 3.7 + (iw - 0.5) * 0.35, id = floor(cell), f = abs(fract(cell) - 0.5); float h = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5);
-          vec3 paper = ${o.vertex ? 'vColor.rgb' : `mix(${C(a)}, ${C(b)}, step(0.62, h))`}; float seam = smoothstep(0.488, 0.497, max(f.x, f.y));
+          vec3 paper = ${o.vertex ? 'vColor.rgb' : 'mix(uPapA, uPapB, step(0.62, h))'}; float seam = smoothstep(0.488, 0.497, max(f.x, f.y));
           float lum = dot(outgoingLight, vec3(0.34, 0.5, 0.16)) / (dot(diffuseColor.rgb, vec3(0.34, 0.5, 0.16)) + 0.02), lit = smoothstep(0.75, 0.95, lum);
           float grain = (texture2D(uNoise, iu * 1.9).b - 0.5) * 0.16 + (iw - 0.5) * 0.10;
-          ${print === 0 ? 'vec2 g = mat2(0.7071, -0.7071, 0.7071, 0.7071) * iu * 7.0; float d = length(fract(g) - 0.5); float pr = 1.0 - smoothstep(0.30, 0.36, d);' : print === 1 ? 'float pr = smoothstep(0.35, 0.65, abs(fract(iu.x * 9.0) - 0.5) * 2.0) * 0.55;' : print === 2 ? 'float pr = smoothstep(0.62, 0.72, abs(fract((iu.x + iu.y) * 4.2 + iw) - 0.5) * 2.0);' : 'float pr = 0.0;'}
-          vec3 dark = paper * vec3(0.50, 0.50, 0.66); vec3 col = mix(mix(paper, dark, 0.55 + 0.45 * pr * fw), paper * (1.0 - ${print === 1 ? '0.16' : '0.05'} * pr * fw), lit);
+          float pr = uPrint < 0.5 ? 1.0 - smoothstep(0.30, 0.36, length(fract(mat2(0.7071, -0.7071, 0.7071, 0.7071) * iu * 7.0) - 0.5)) : uPrint < 1.5 ? smoothstep(0.35, 0.65, abs(fract(iu.x * 9.0) - 0.5) * 2.0) * 0.55 : uPrint < 2.5 ? smoothstep(0.62, 0.72, abs(fract((iu.x + iu.y) * 4.2 + iw) - 0.5) * 2.0) : 0.0;
+          vec3 dark = paper * vec3(0.50, 0.50, 0.66); vec3 col = mix(mix(paper, dark, 0.55 + 0.45 * pr * fw), paper * (1.0 - (abs(uPrint - 1.0) < 0.5 ? 0.16 : 0.05) * pr * fw), lit);
           col = mix(col, vec3(0.95, 0.92, 0.85), seam * ${o.vertex ? '0.0' : '0.8'}) * (1.0 + grain); outgoingLight = mix(outgoingLight, col * 0.98, inkK);
           outgoingLight = mix(vec3(1.5, 1.42, 1.25), outgoingLight, smoothstep(0.0, 1.1, front)); // the torn white edge of the front
         } }
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => `${was}|paper${key}${o.always ? 1 : 0}${o.vertex ? 1 : 0}`; return mat;
+  mat.customProgramCacheKey = () => `${was}|paper${o.always ? 1 : 0}${o.vertex ? 1 : 0}`; return mat;
 }
 
 /** A material set for one island. Anything not listed falls through to the shared set. */

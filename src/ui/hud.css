@@ -19,10 +19,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; o
 kbd { font: 700 14px/1 var(--face); min-width: 28px; padding: 7px 8px; text-align: center; color: #14161c; background: var(--ink); text-shadow: none; }
 #notice { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); font-size: 18px; padding: 8px 18px; background: rgb(var(--shade) / .58); opacity: 0; transition: opacity .7s; }
 #notice.on { opacity: 1; }
-#place { position: absolute; left: clamp(20px, 3.2vw, 52px); bottom: clamp(20px, 3.4vw, 48px); opacity: 0; transition: opacity .9s; }
+#place { position: absolute; left: clamp(14px, 1.7vw, 28px); bottom: calc(clamp(156px, 11.4vw, 180px) + 74px); opacity: 0; transition: opacity .9s; }
 #place.on { opacity: 1; }
 #place b { display: block; font-size: clamp(34px, 4.6vw, 72px); font-weight: 700; line-height: .95; letter-spacing: -.035em; }
 #place i { display: block; font-style: normal; font-size: 17px; margin-top: 8px; }
+/* Radar: bottom left, the next stop in small type above it */
+#map { --s: clamp(156px, 11.4vw, 180px); position: absolute; left: clamp(10px, 1.4vw, 22px); bottom: clamp(10px, 1.4vw, 22px); width: var(--s); padding: 0; border: 0; border-radius: 50%; color: var(--ink); background: none; cursor: pointer; transition: opacity .35s; }
+#map canvas { position: static; display: block; width: var(--s); height: var(--s); }
+#map span { position: absolute; left: 0; right: 0; bottom: 100%; padding-bottom: 5px; font: 700 10.5px/1 var(--face); letter-spacing: .11em; text-align: center; white-space: nowrap; }
+#map.off { opacity: 0; }
+#lost { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; gap: 20px; align-items: center; justify-content: center; text-align: center; padding: 24px; background: #0d0f14; font-size: 20px; } #lost p { max-width: 42ch; }
 #ticks { position: absolute; right: clamp(20px, 3.2vw, 52px); bottom: clamp(20px, 3.4vw, 48px); display: flex; gap: 5px; list-style: none; }
 #ticks li { width: 12px; height: 22px; clip-path: polygon(0 6%, 100% 0, 56% 100%, 44% 100%); background: var(--ink); opacity: .62; transition: opacity .8s, background .8s; }
 #ticks li.on { background: var(--signal); opacity: 1; }
@@ -44,7 +50,10 @@ kbd { font: 700 14px/1 var(--face); min-width: 28px; padding: 7px 8px; text-alig
 #load { display: flex; align-items: center; gap: 16px; font-size: 17px; }
 #bar { display: block; width: min(300px, 40vw); height: 14px; clip-path: polygon(0 46%, 100% 0, 100% 100%, 0 54%); background: linear-gradient(90deg, var(--signal) var(--p, 0%), rgb(243 240 234 / .25) var(--p, 0%)); }
 #panel { display: grid; grid-template-columns: auto 1fr; gap: 28px clamp(32px, 6vw, 96px); align-items: end; }
-#enter { grid-row: span 2; font: 700 clamp(26px, 2.6vw, 40px)/1 var(--face); letter-spacing: -.02em; color: #fff; background: #d63c10; border: 0; padding: 26px 74px 26px 28px; cursor: pointer; clip-path: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%); transition: background .2s, padding .3s; }
+#go { grid-row: span 2; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+#over, #back { font: 700 15px/1 var(--face); color: var(--ink); background: rgb(var(--shade) / .5); border: 1px solid rgb(243 240 234 / .6); padding: 12px 16px; cursor: pointer; }
+#over:hover, #back:hover { background: rgb(var(--shade) / .85); }
+#enter { font: 700 clamp(26px, 2.6vw, 40px)/1 var(--face); letter-spacing: -.02em; color: #fff; background: #d63c10; border: 0; padding: 26px 74px 26px 28px; cursor: pointer; clip-path: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%); transition: background .2s, padding .3s; }
 #enter:hover { background: #ec4a1a; padding-right: 92px; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 canvas:focus-visible { outline: none; }
@@ -55,7 +64,7 @@ label { display: flex; align-items: center; gap: 10px; }
 select { font: inherit; color: var(--ink); background: rgb(var(--shade) / .6); border: 1px solid rgb(243 240 234 / .5); padding: 5px 8px; }
 input[type=range] { width: 120px; } input { accent-color: var(--signal); }
 #fail { max-width: 46ch; font-size: 18px; }
-@media (max-width: 760px) { #panel { grid-template-columns: 1fr; } #enter { grid-row: auto; justify-self: start; } }
+@media (max-width: 760px) { #panel { grid-template-columns: 1fr; } #go { grid-row: auto; justify-self: start; } }
 /* Controls that apply right now */
 #actions { position: absolute; left: 50%; bottom: clamp(24px, 4vh, 48px); transform: translateX(-50%); display: flex; gap: 6px 22px; flex-wrap: wrap; justify-content: center; max-width: 70vw; opacity: 0; transition: opacity .25s; font-size: 15px; }
 #actions.on { opacity: 1; }
@@ -86,7 +95,8 @@ input[type=range] { width: 120px; } input { accent-color: var(--signal); }
 #t-pause { right: calc(16px + env(safe-area-inset-right)); top: calc(14px + env(safe-area-inset-top)); width: 46px; height: 46px; }
 body[data-input=touch] #prompt { pointer-events: auto; top: auto; bottom: 34%; padding: 14px 20px; border: 1px solid rgb(243 240 234 / .7); cursor: pointer; }
 body[data-input=touch] #actions { bottom: 26px; max-width: 46vw; } body[data-input=touch] #actions button { pointer-events: auto; padding: 12px 15px; background: rgb(var(--shade) / .6); border: 1px solid rgb(243 240 234 / .55); }
-body[data-input=touch] #ticks { bottom: auto; top: calc(24px + env(safe-area-inset-top)); right: 76px; } body[data-input=touch] #place { bottom: auto; top: 20px; }
+body[data-input=touch] #ticks { bottom: auto; top: calc(24px + env(safe-area-inset-top)); right: 76px; } body[data-input=touch] #place { bottom: auto; top: calc(150px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); }
+body[data-input=touch] #map { --s: clamp(108px, 29vw, 116px); pointer-events: auto; bottom: auto; top: calc(26px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); touch-action: manipulation; } body[data-input=touch] #map.off { pointer-events: none; } body[data-input=touch] #map span { font-size: 9.5px; letter-spacing: .08em; padding-bottom: 3px; }
 @media (max-width: 760px) { body[data-input=touch] #actions { bottom: 172px; max-width: 92vw; } body[data-input=touch] #prompt { bottom: 40%; white-space: normal; max-width: 86vw; } #notice { bottom: 30%; width: max-content; max-width: 88vw; } }
 @media (max-height: 480px) { #menu h1 { font-size: 28vh; } #big { top: 10%; } dl { gap: 6px 20px; } }
 @media (prefers-reduced-motion: reduce) { #mark svg { animation: none; } * { transition-duration: .01s !important; } }

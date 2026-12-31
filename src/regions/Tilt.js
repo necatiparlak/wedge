@@ -26,7 +26,7 @@ export class Leaflet {
     this.cells = Array.from({ length: 16 }, (_, i) => { const r = Math.floor(i / 4), c = r % 2 ? 3 - (i % 4) : i % 4; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) uv.push((c + a) / 4, (r + b) / 4); idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); return V((c - 1.5) * s, (r - 1.5) * s, 0); });
     this.pos = new THREE.BufferAttribute(new Float32Array(192), 3); g.setAttribute('position', this.pos); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     const print = plain ? new THREE.MeshBasicMaterial({ map: content.texture(item).map }) : content.material(item), paper = plain ? new THREE.MeshBasicMaterial({ color: 0xe4e0d6, side: THREE.BackSide }) : new THREE.MeshStandardMaterial({ color: 0xe9e6de, roughness: 0.9, side: THREE.BackSide });
-    for (const m of [print, paper]) { const q = new THREE.Mesh(g, m); q.castShadow = !plain; q.frustumCulled = false; this.group.add(q); } this.fold(0);
+    print.userData.hi = content.hi(item); for (const m of [print, paper]) { const q = new THREE.Mesh(g, m); q.castShadow = !plain; q.frustumCulled = false; this.group.add(q); } this.fold(0);
   }
   fold(k) {
     const s = this.H / 4, e = this.H * 0.004, across = PI * smoothstep(0, 0.6, k), up = PI * smoothstep(0.45, 1, k), half = (a) => 0.5 * a * (1 - smoothstep(1.3, PI, a)), M = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(half(up), half(across), 0)), T = new THREE.Matrix4(), Q = new THREE.Matrix4(), mid = V(), all = [];

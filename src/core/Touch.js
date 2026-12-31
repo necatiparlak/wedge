@@ -9,7 +9,7 @@ export class TouchInput {
     this.move = null; this.looks = new Map(); this.x = this.z = 0; this.jump = false; this.pinch = 0; this.ui = $('#touch'); this.stick = $('#stick'); this.knob = $('#stick i'); dom.style.touchAction = 'none';
     const on = () => this.hub?.enabled, touch = (e) => e.pointerType === 'touch' || e.pointerType === 'pen';
     dom.addEventListener('pointerdown', (e) => {
-      if (!touch(e) || !on()) return; e.preventDefault(); this.use(); try { dom.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      if (!touch(e) || !on()) return; e.preventDefault(); this.use(); if (e.isPrimary) { this.release(); this.looks.clear(); } /* the first finger down: nothing else can still be touching */ try { dom.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
       if (!this.move && !freeLook() && e.clientX < innerWidth * 0.42) { this.move = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), m: 0 }; this.place(e.clientX, e.clientY); } else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), m: 0 }); this.pinch = 0;
     });
     dom.addEventListener('pointermove', (e) => {
@@ -21,7 +21,8 @@ export class TouchInput {
     const up = (e) => {
       const tap = (f) => e.type === 'pointerup' && on() && f.m < 9 && performance.now() - f.t < 320; if (this.move?.id === e.pointerId) { const f = this.move; this.release(); if (tap(f)) onTap(e.clientX / innerWidth, e.clientY / innerHeight); return; }
       const f = this.looks.get(e.pointerId); if (!f) return; this.looks.delete(e.pointerId); this.pinch = 0; if (tap(f)) onTap(e.clientX / innerWidth, e.clientY / innerHeight);
-    }; dom.addEventListener('pointerup', up); dom.addEventListener('pointercancel', up);
+    }; for (const k of ['pointerup', 'pointercancel']) addEventListener(k, up); dom.addEventListener('lostpointercapture', up); addEventListener('blur', () => this.clear());
+    for (const k of ['gesturestart', 'dblclick']) document.addEventListener(k, (e) => e.preventDefault(), { passive: false }); this.freeLook = freeLook; // Safari would zoom the page
     $('#t-jump').addEventListener('pointerdown', (e) => { e.preventDefault(); if (on()) this.jump = true; }); $('#t-pause').addEventListener('click', () => { if (on()) onPause(); });
     $('#prompt').addEventListener('click', () => { if (on() && this.hub.mode === 'touch') this.hub.onAction('use'); });
   }
@@ -29,5 +30,5 @@ export class TouchInput {
   place(x, y) { this.stick.style.cssText = x === null ? '' : `left:${x - 58}px;top:${y - 58}px;bottom:auto`; }
   release() { this.move = null; this.x = this.z = 0; this.fast = false; this.knob.style.transform = ''; this.place(null); }
   clear() { this.release(); this.looks.clear(); this.jump = false; }
-  intent() { const j = this.jump; this.jump = false; return { x: this.x, z: this.z, run: !!this.fast, jump: j }; }
+  intent() { if (this.move && this.freeLook()) this.release(); const j = this.jump; this.jump = false; return { x: this.x, z: this.z, run: !!this.fast, jump: j }; }
 }
