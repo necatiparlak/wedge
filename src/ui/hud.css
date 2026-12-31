@@ -32,6 +32,14 @@ kbd { font: 700 14px/1 var(--face); min-width: 28px; padding: 7px 8px; text-alig
 /* Menu: the wordmark sits on the live world */
 #menu { position: fixed; inset: 0; padding: clamp(20px, 3.2vw, 52px); display: flex; flex-direction: column; justify-content: space-between; transition: opacity .6s, visibility .6s; background: linear-gradient(90deg, rgb(var(--shade) / .62), rgb(var(--shade) / .12) 62%, transparent); }
 #menu.off { opacity: 0; visibility: hidden; }
+/* Loading picture: shown whole while the world is prepared, then it fades and the live world takes over */
+#menu { isolation: isolate; }
+#cover { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #02111a; opacity: 0; visibility: hidden; transition: opacity 1s, visibility 1s; pointer-events: none; }
+#menu.loading #cover { opacity: 1; visibility: visible; }
+#cover img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, 177.7vh); max-width: none; height: auto; -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+@media (max-aspect-ratio: 16/9) { #cover img { -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 97%, transparent); mask-image: linear-gradient(transparent, #000 9%, #000 97%, transparent); } }
+#menu h1 { transition: opacity .6s .5s; } #menu.loading h1 { opacity: 0; transition: none; }
+@media (max-aspect-ratio: 1/1) { #cover img { width: 242vw; } #menu.loading h1 { opacity: 1; } } /* upright phones: the island fills the width, the live wordmark replaces the one in the picture */
 #menu h1 { font-size: clamp(72px, 19vw, 330px); font-weight: 700; line-height: .74; letter-spacing: -.065em; margin-left: -.045em; }
 #load { display: flex; align-items: center; gap: 16px; font-size: 17px; }
 #bar { display: block; width: min(300px, 40vw); height: 14px; clip-path: polygon(0 46%, 100% 0, 100% 100%, 0 54%); background: linear-gradient(90deg, var(--signal) var(--p, 0%), rgb(243 240 234 / .25) var(--p, 0%)); }

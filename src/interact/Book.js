@@ -29,7 +29,7 @@ export class Book {
   pair(i = this.i) { return this.spread ? [this.seq[i * 2 - 1] ?? null, this.seq[i * 2] ?? null] : [null, this.seq[i] ?? null]; }
   get last() { return this.spread ? Math.floor(this.seq.length / 2) : this.seq.length - 1; }
   put(q, item) { q.cover.visible = q.block.visible = q.art.visible = !!item; if (!item) return; const [w, h] = this.dims(item); q.art.scale.set(w, h, 1); q.art.position.x = (q.s * this.W) / 2; q.art.material = this.mat(item); }
-  show() { const [l, r] = this.pair(); this.put(this.sides[0], l); this.put(this.sides[1], r); this.want = l && r ? 0 : r ? -this.W / 2 : this.W / 2; }
+  show() { for (const d of [1, -1]) for (const it of this.pair(this.i + d)) if (it) this.content.texture(it); const [l, r] = this.pair(); this.put(this.sides[0], l); this.put(this.sides[1], r); this.want = l && r ? 0 : r ? -this.W / 2 : this.W / 2; }
   label() { const n = this.seq.length - 1, one = (k) => (k <= 0 ? 'Cover' : `${k}`); if (!this.spread) return this.i === 0 ? 'Cover' : `Page ${this.i} / ${n}`; if (this.i === 0) return 'Cover'; const a = this.i * 2 - 1, b = a + 1; return b <= n ? `Pages ${one(a)}–${b} / ${n}` : `Page ${a} / ${n}`; }
   setSpread(v) { if (this.turn || v === this.spread) return; const page = this.spread ? Math.max(0, this.i * 2 - (this.i ? 1 : 0)) : this.i; this.spread = v; this.i = v ? Math.ceil(page / 2) : page; this.show(); }
   go(d) {
@@ -48,7 +48,7 @@ export class Book {
 
 /** Opens a book in front of the visitor. */
 export function read(ctx, def, source, region, onClose) {
-  const book = new Book(def, ctx.content); const { activities, hud, audio } = ctx, o = { source, region, flat: true, fit: 1.55, make: () => book.group, size: new THREE.Vector3(book.W * 2, book.H, 0.1), dispose: () => book.dispose(), onClose };
+  const book = new Book(def, ctx.content); const { activities, hud, audio } = ctx, o = { source, region, flat: true, fit: 1.55, single: () => !book.spread, make: () => book.group, size: new THREE.Vector3(book.W * 2, book.H, 0.1), dispose: () => book.dispose(), onClose };
   const refresh = () => { o.actions = [{ key: 'prev', label: 'Back' }, { key: 'next', label: 'Next' }, { key: 'toggle', label: book.spread ? 'Single page' : 'Two pages' }]; activities.refresh(); hud.notice(book.label(), 60000); };
   o.input = (a) => { if (a === 'toggle') { book.setSpread(!book.spread); refresh(); } else if (a === 'next' || a === 'primary' || a === 'prev') { if (book.go(a === 'prev' ? -1 : 1)) { audio.fx('page'); refresh(); } } };
   o.update = (dt) => book.update(dt); const close = o.onClose; o.onClose = (...x) => { hud.notice(null); close?.(...x); }; if (ctx.inspector.open(ctx.camera, o) === false) { book.dispose(); return null; } refresh(); return book;

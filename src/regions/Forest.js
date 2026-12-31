@@ -9,6 +9,7 @@ import { bakeMask, terrainGeometry, cliffGeometry, rimBarrier, rockGeometry } fr
 import { terrainMaterial, foliageMaterial, waterMaterial, fallMaterial, cliffMaterial } from '../world/materials.js';
 import { shared, fogUniforms, FOG_GLSL, SUN } from '../world/atmosphere.js';
 import { tropicalShapes } from '../world/tropics.js';
+import { budget, fallingLeaves, pollen } from '../world/particles.js';
 import { CollisionWorld } from '../core/Collision.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rest = () => new Promise((r) => setTimeout(r, 0));
@@ -60,7 +61,7 @@ class Forest {
     const mask = bakeMask(isl, b), md = mask.userData.data, N = mask.userData.N, S = mask.userData.S, H = mask.userData.half; // shade and leaf litter below the trees
     for (const [x, z, , kind] of trunks) { const r = kind === 'giant' ? 5 : 2.4, n = Math.ceil(r * S), ci = (x + H) * S, cj = (z + H) * S; for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const u = Math.floor(ci + i), v = Math.floor(cj + j); if (u < 0 || v < 0 || u >= N || v >= N) continue; const k = (v * N + u) * 4 + 2, g = smoothstep(1, 0.1, Math.hypot(i, j) / n) * 80; md[k] = Math.min(105, md[k] + g); } }
     mask.needsUpdate = true; await rest();
-    const tg = terrainGeometry(isl); this.mesh(tg, terrainMaterial({ ...tex, paving_basecolor: tex.soil_basecolor, paving_normal: tex.soil_normal }, isl, mask, 0xe4e8c4), 'Forest_ground', { cast: true }); solid.pop(); solid.collide(Soup.from(tg)); await rest();
+    const tg = terrainGeometry(isl); this.mesh(tg, terrainMaterial({ ...tex, paving_basecolor: tex.soil_basecolor, paving_normal: tex.soil_normal }, isl, mask, 0xe4e8c4, isl.y + WATER), 'Forest_ground', { cast: true }); solid.pop(); solid.collide(Soup.from(tg)); await rest();
     this.mesh(cliffGeometry(isl), cliffMaterial(tex), 'Forest_cliff'); rimBarrier(isl, solid); await rest();
     b.build({ moss }, this.group);
     for (const [k, { shape, kind, list }] of Object.entries(bins)) { if (shape.wood.p.length) this.many(shape.wood.toGeometry(), wood, list, `Forest_${k}_wood`); if (shape.leaf.p.length) this.many(shape.leaf.toGeometry(), green, list, `Forest_${k}_leaf`, !['calathea', 'philo'].includes(kind)); } await rest();
@@ -69,13 +70,14 @@ class Forest {
     this.many(old([2, 0], 1.35, 0.95, 4), mats.leaves, ferns, 'Forest_ferns', false); this.many(old([0, 0], 1.15, 1, 3), lush, tufts, 'Forest_grass', false); this.many(old([1, 0], 1.15, 1, 3), mats.grass, fl, 'Forest_flowers', false); this.many(old([3, 1], 1.7, 1.9, 1), mats.leaves, ivy, 'Forest_ivy', false); await rest();
 
     this.water(tex, R); this.col = new CollisionWorld([solid.col]); await rest(); this.life(animals, R, spots); this.light(R); this.gate(R);
+    this.group.add(fallingLeaves(trunks.filter((q) => q[3] === 'giant').map(([x, z, , , e]) => ({ p: this.w(x, this.h(x, z), z), r: 4.5, h: 10 * e })), Math.round(110 * budget(this.ctx.quality)), { size: 0.11, reach: 34 }));
   }
 
   water(tex, R) {
     const s = new Soup(), { isl } = this, up = [0, 1, 0], P = (x, z) => [isl.x + x, isl.y + WATER, isl.z + z], n = 28; for (const [x, z, r] of POND) for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832, q = r + 1.2; s.tri(P(x, z), P(x + Math.sin(a) * q, z + Math.cos(a) * q), P(x + Math.sin(b) * q, z + Math.cos(b) * q), up, up, up); }
     const end = STREAM.slice(), pts = []; for (let i = 0; i + 1 < end.length; i++) for (let k = 0; k < 6; k++) { const t = k / 6, x = lerp(end[i][0], end[i + 1][0], t), z = lerp(end[i][1], end[i + 1][1], t), d = Math.hypot(x, z); if (d < outline(isl, x / d, z / d) + 0.2) pts.push([x, z]); }
     const side = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l * 3, (b[0] - a[0]) / l * 3]; }); for (let i = 0; i + 1 < pts.length; i++) { const [x, z] = pts[i], [u, v] = pts[i + 1], [a, c] = side[i], [e, f] = side[i + 1]; s.quad(P(x - a, z - c), P(x + a, z + c), P(u + e, v + f), P(u - e, v - f), up); }
-    const mat = waterMaterial(tex); mat.color.setRGB(0.014, 0.045, 0.034); this.mesh(s.toGeometry(), mat, 'Forest_water');
+    const mat = waterMaterial(tex, 0.62); mat.color.setRGB(0.014, 0.045, 0.034); this.mesh(s.toGeometry(), mat, 'Forest_water');
     const fall = fallMaterial(), sheet = (x, y, z, dx, dz, w, h, out, name) => { const g = new THREE.PlaneGeometry(1, 1, 8, 16), A = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < A.count; i++) { const u = U.getX(i), v = 1 - U.getY(i), o = out * Math.sqrt(v) + 0.15 * Math.cos((u - 0.5) * 3), k = (u - 0.5) * w * (1 + v * 0.25); A.setXYZ(i, isl.x + x + dx * o + dz * k, isl.y + y - h * v * v * 0.5 - h * v * 0.5, isl.z + z + dz * o - dx * k); U.setXY(i, u, v * 0.62); } this.mesh(g, fall, name, { fx: true, order: 22 }); };
     sheet(0, 2.15, -15.9, 0, 1, 1.7, 2.7, 1.25, 'Forest_cascade'); const [ex, ez] = pts[pts.length - 1], l = Math.hypot(ex, ez); sheet(ex, WATER, ez, ex / l, ez / l, 4.2, 34, 3, 'Forest_outfall');
     // Water lilies
@@ -112,6 +114,7 @@ class Forest {
     const n = 26, g = new THREE.InstancedBufferGeometry(), base = new THREE.PlaneGeometry(1, 1); g.index = base.index; g.setAttribute('position', base.attributes.position); g.instanceCount = n; const c = [], s = [], { isl } = this;
     for (let i = 0; i < n; i++) { const t = i / n, P = LOOP, k = t * (P.length - 1), a = P[Math.floor(k)], b = P[Math.min(P.length - 1, Math.floor(k) + 1)], f = k % 1, x = lerp(a[0], b[0], f) + (R() - 0.5) * 9, z = lerp(a[1], b[1], f) + (R() - 0.5) * 9; c.push(isl.x + x, isl.y + this.h(x, z) - 0.6, isl.z + z); s.push(0.7 + R() * 1.7, 13 + R() * 7, R(), 0.5 + R() * 0.5); }
     g.setAttribute('aC', new THREE.InstancedBufferAttribute(new Float32Array(c), 3)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(s), 4));
+    this.group.add(pollen(Array.from({ length: n }, (_, i) => c.slice(i * 3, i * 3 + 3)), Math.round(420 * budget(this.ctx.quality))));
     this.mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...shared, uSun: { value: SUN } }, vertexShader: 'attribute vec3 aC; attribute vec4 aS; uniform vec3 uSun; varying vec2 vP; varying float vA, vS, vG; void main(){ float h = position.y + 0.5; vec3 c = aC + uSun * h * aS.y, r = normalize(cross(uSun, cameraPosition - c)); vP = vec2(position.x * 2.0, h); vS = aS.z; vec3 w = c + r * position.x * aS.x * 2.0; vG = w.y - aC.y - 0.6; vA = aS.w * smoothstep(1.5, 6.0, distance(w, cameraPosition)) * smoothstep(48.0, 26.0, distance(w, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }', fragmentShader: 'varying vec2 vP; varying float vA, vS, vG; uniform sampler2D uNoise; uniform float uTime; void main(){ float e = pow(max(1.0 - vP.x * vP.x, 0.0), 2.0), n = texture2D(uNoise, vec2(vP.x * 0.12 + vS * 7.0, uTime * 0.006 + vS)).r; gl_FragColor = vec4(vec3(1.0, 0.82, 0.48) * e * smoothstep(0.25, 0.7, n) * smoothstep(0.5, 3.2, vG) * smoothstep(1.0, 0.45, vP.y) * vA * 0.34, 1.0); }' }), 'Forest_sunbeams', { fx: true, order: 26 });
   }
 
@@ -128,7 +131,7 @@ class Forest {
     const { world, player, interaction, scene, progress, audio, hud, renderer, camera } = this.ctx, { sun, fx } = world, { isl } = this, first = !progress.forest;
     this.saved = { col: player.col, icol: interaction.col, spawn: player.spawn, yaw: player.spawnYaw, fog: scene.fog.density, env: scene.environmentIntensity, sun: sun.intensity, pos: sun.position.clone(), target: sun.target.position.clone(), cam: ['left', 'right', 'top', 'bottom'].map((k) => sun.shadow.camera[k]), bias: sun.shadow.normalBias, hidden: [world.statics, world.dynamics, ...fx.children.filter((c) => !['Sky', 'CloudSea', 'Motes'].includes(c.name))].map((o) => [o, o.visible]) };
     for (const [o] of this.saved.hidden) o.visible = false; this.group.visible = true; world.state.away = true; this.active = true; this.leaving = false; progress.forest = true; audio.place = null;
-    fogUniforms.fogDensity.value = scene.fog.density = 0.042; scene.environmentIntensity = 1.5; sun.intensity = 8.2; const c = V(isl.x, isl.y, isl.z); sun.target.position.copy(c); sun.position.copy(SUN).multiplyScalar(420).add(c); Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 42, bottom: -42 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = 0.035; sun.target.updateMatrixWorld(); sun.shadow.needsUpdate = true;
+    fogUniforms.fogDensity.value = scene.fog.density = 0.047; scene.environmentIntensity = 1.5; sun.intensity = 8.2; const c = V(isl.x, isl.y, isl.z); sun.target.position.copy(c); sun.position.copy(SUN).multiplyScalar(420).add(c); Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 42, bottom: -42 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = 0.035; sun.target.updateMatrixWorld(); sun.shadow.needsUpdate = true;
     player.col = interaction.col = this.col; player.spawn = this.w(HOME[0], this.h(...HOME) + 0.12, HOME[1]); player.spawnYaw = 0; player.safe = [player.spawn.clone()]; player.teleport(player.spawn, 0);
     this.clock = 0; this.said = !first; renderer.compile(scene, camera); hud.notice('');
   }

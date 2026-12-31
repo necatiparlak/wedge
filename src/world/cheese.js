@@ -5,7 +5,8 @@ import { rng } from './noise.js';
 import * as THREE from 'three';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI;
-export const PLACE = { x: -15, z: -17, ry: -0.17 }, T = [0, 10], A = [8, -7.5], B = [-8, -7.5], H = 7.2, TH = 0.6;
+// Right of the landing, between the paths to the Forum and to Ihmal. The entrance wall faces arriving visitors; the way to Cici Bebe on the left stays open.
+export const PLACE = { x: 15.4, z: 19.0, ry: -2.35 }, T = [0, 10], A = [8, -7.5], B = [-8, -7.5], H = 7.2, TH = 0.6;
 export const DOOR = { s: 1.2, y: 1.45, r: 1.95 };
 /** Organic circle. */
 const blob = (x, y, r, seed) => Array.from({ length: 26 }, (_, i) => { const a = (i / 26) * PI * 2, q = r * (1 + 0.045 * Math.sin(a * 2 + seed) + 0.03 * Math.sin(a * 3 + seed * 2)); return [x + Math.cos(a) * q, y + Math.sin(a) * q]; });

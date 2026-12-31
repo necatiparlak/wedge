@@ -40,7 +40,7 @@ THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; u
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG\n gl_FragColor.rgb = wedgeFog( gl_FragColor.rgb, vWPos );\n#endif`;
 
 export const FOG_COLOR = new THREE.Color().setRGB(0.60, 0.66, 0.74);
-export const fogUniforms = { fogColor: { value: FOG_COLOR }, fogDensity: { value: 0.0054 } };
+export const fogUniforms = { fogColor: { value: FOG_COLOR }, fogDensity: { value: 0.0046 } };
 /** For custom ShaderMaterials: uniforms + wedgeFog(color, worldPos). */
 export const FOG_GLSL = `uniform vec3 fogColor; uniform float fogDensity;\n${FOG_FN}`;
 
@@ -87,10 +87,18 @@ export function createSky() {
   return mesh;
 }
 
-/** Ambient light: the sky rendered to a prefiltered cube, with warm bounce from the cloud sea below. */
+/**
+ * Image based light. A high dynamic range panorama made from the visible sky, prefiltered: the bright field around the sun, broken cloud,
+ * the sunlit cloud sea below and the darker ground close by. The disc itself is left out, because the sun is a light of its own.
+ */
 export function createEnvironment(renderer) {
   const scene = new THREE.Scene(), sky = createSky();
   sky.material.uniforms = { ...sky.material.uniforms, uDisc: { value: 0 } };
+  sky.material.fragmentShader = sky.material.fragmentShader.replace(/void main\(\)\{.*$/s, `void main(){ vec3 d = normalize(vD), L = ${v3(SUN)}, c = skyColor(d, 0.0); float s = max(dot(d, L), 0.0);
+    c += vec3(1.0,0.74,0.46) * (pow(s, 14.0) * 0.55 + pow(s, 90.0) * 2.4);
+    if (d.y < 0.05) { vec2 h = normalize(d.xz), p = d.xz / (0.14 - min(d.y, 0.0)); float n = texture2D(uNoise, p * 0.045 + 0.2).r * 0.65 + texture2D(uNoise, p * 0.16).g * 0.35, t = 0.5 + 0.5 * dot(h, normalize(L.xz));
+      vec3 sea = mix(vec3(0.30,0.38,0.52), vec3(1.16,0.98,0.80), smoothstep(0.30, 0.72, n)) * mix(0.72, 1.18, t); sea *= mix(vec3(1.0), vec3(0.50,0.49,0.44), smoothstep(-0.30, -0.95, d.y)); c = mix(c, sea, smoothstep(0.05, -0.10, d.y)); }
+    gl_FragColor = vec4(c, 1.0); }`);
   scene.add(sky);
   const pm = new THREE.PMREMGenerator(renderer);
   const tex = pm.fromScene(scene, 0, 0.1, 100).texture;
@@ -151,7 +159,7 @@ export function createCloudBanks(islands) {
 }
 
 /** off: world positions. dat: size, seed, flatness, density. facing: turn fully towards the viewer, for clouds seen from below. */
-export function cloudMesh(off, dat, name, facing = false) {
+export function cloudMesh(off, dat, name, facing = false, pull = 0) { // pull: metres the depth test is moved towards the viewer, so nothing cuts through a sheet
   const g = new THREE.InstancedBufferGeometry(); const base = new THREE.PlaneGeometry(1, 1);
   g.index = base.index; g.setAttribute('position', base.attributes.position); g.setAttribute('uv', base.attributes.uv);
   g.setAttribute('aOff', new THREE.InstancedBufferAttribute(new Float32Array(off), 3));
@@ -162,7 +170,7 @@ export function cloudMesh(off, dat, name, facing = false) {
       void main(){ vUv = uv; vD = aDat; vec3 c = aOff; c.x += sin(uTime * 0.02 + aDat.y * 40.0) * 9.0; c.y += sin(uTime * 0.05 + aDat.y * 20.0) * 1.5;
         vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vW = c + r * position.x * aDat.x * 1.9 + ${facing ? 'vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1])' : 'vec3(0.0,1.0,0.0)'} * position.y * aDat.x * aDat.z;
-        vA = smoothstep(14.0, 60.0, distance(c, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
+        vA = smoothstep(14.0, 60.0, distance(c, cameraPosition)); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);${pull ? ` vec4 n = projectionMatrix * viewMatrix * vec4(vW + normalize(cameraPosition - vW) * ${pull.toFixed(1)}, 1.0); if (n.w > 1.0) gl_Position.z = n.z / n.w * gl_Position.w;` : ''} }`,
     fragmentShader: `uniform sampler2D uNoise; uniform float uTime; varying vec2 vUv; varying vec4 vD; varying vec3 vW; varying float vA; ${FOG_GLSL}
       float den(vec2 u){ vec2 q = u * vec2(0.42, 0.26) + vD.y * vec2(7.0, 13.0) + uTime * 0.0012; vec2 c = (u - vec2(0.5, 0.42)) * vec2(2.05, 2.3);
         float m = 1.0 - dot(c, c); return m + (texture2D(uNoise, q).r - 0.5) * 1.35 + (texture2D(uNoise, q * 3.3).g - 0.5) * 0.6 + (texture2D(uNoise, q * 9.0).b - 0.5) * 0.24 - 0.12; }

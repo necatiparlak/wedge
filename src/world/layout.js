@@ -6,16 +6,16 @@ const D = Math.PI / 180;
 export const CLOUD_LEVEL = -72;
 
 export const REGIONS = [
-  { id: 'arena', index: 0, name: 'Arena', line: 'Yıldız Stallions', a: 52, dist: 138, y: -5, r: 42 },
-  { id: 'block', index: 1, name: 'The Block', line: 'Junior Crime', a: 103, dist: 142, y: 9, r: 38 },
-  { id: 'cubes', index: 2, name: 'Cube Yard', line: 'Tak! Tuk! Kare', a: 152, dist: 146, y: 16, r: 38 },
-  { id: 'tilt', index: 3, name: 'The Tilt', line: 'İhmal', a: -152, dist: 146, y: 20, r: 39 },
-  { id: 'foundry', index: 4, name: 'Foundry', line: 'Typography', a: -103, dist: 142, y: 6, r: 40 },
-  { id: 'soft', index: 5, name: 'Soft House', line: 'Cici Bebe', a: -52, dist: 138, y: -3, r: 38 },
+  { id: 'arena', index: 0, name: 'STALLIONS', line: 'Spor İletişimi', a: 52, dist: 138, y: -5, r: 42 },
+  { id: 'block', index: 1, name: 'FASHION', line: 'Junior Crime', a: 103, dist: 142, y: 9, r: 38 },
+  { id: 'cubes', index: 2, name: 'TAK! TUK! KARE', line: 'Çocuk Kitabı', a: 152, dist: 146, y: 16, r: 38 },
+  { id: 'tilt', index: 3, name: 'İHMAL', line: 'Erişilebilirlik', a: -152, dist: 146, y: 20, r: 39 },
+  { id: 'foundry', index: 4, name: 'QUESO', line: 'Deneysel Tipografi', a: -103, dist: 142, y: 6, r: 40 },
+  { id: 'soft', index: 5, name: 'CICI BEBE', line: 'Ambalaj Tasarımı', a: -52, dist: 138, y: -3, r: 38 },
 ];
 
 export const ISLANDS = [
-  { id: 'hub', name: 'The Forum', line: 'Six rings, one wedge', a: 0, dist: 0, y: 0, r: 52, depth: 74 },
+  { id: 'hub', name: 'THE FORUM', line: 'Six rings, one wedge', a: 0, dist: 0, y: 0, r: 52, depth: 74 },
   { id: 'threshold', name: 'Threshold', line: '', a: 0, dist: 166, y: 8, r: 27, depth: 44 },
   ...REGIONS.map((r) => ({ ...r, depth: 50 + (r.index % 3) * 7 })),
 ];

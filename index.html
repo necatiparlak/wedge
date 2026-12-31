@@ -6,6 +6,7 @@
 <title>WEDGE</title>
 <meta name="description" content="WEDGE: a walkable portfolio world by Necati Parlak.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 4l24-2L17 30h-2z' fill='%23e0401a'/%3E%3C/svg%3E">
+<link rel="preload" as="image" href="assets/ui/loading.webp" fetchpriority="high">
 <link rel="stylesheet" href="src/ui/hud.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
@@ -24,7 +25,8 @@
   <ul id="ticks" aria-label="Regions awakened"></ul>
 </div>
 
-<main id="menu" class="intro">
+<main id="menu" class="intro loading">
+  <div id="cover"><img src="assets/ui/loading.webp" alt=""></div>
   <h1>WEDGE</h1>
   <div id="load"><span id="step">Loading</span><i id="bar"></i></div>
   <section id="panel" hidden>

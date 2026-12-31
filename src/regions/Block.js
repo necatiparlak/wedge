@@ -9,7 +9,7 @@ import { rng } from '../world/noise.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
 export const RAIL_Y = 3.32, LANE = 1.45, TURN_Z = 7.6;
-const BAY = 5.6, LAP = 76; // side openings of the vault; seconds for a full lap of the track
+const BAY = 5.6, GAP = 3.4, COUNT = 16; // side openings of the vault; seconds between two garments; garments on the track
 
 /** Closed track: left bay, runway, U-turn, runway back, right bay, behind the racks to the start. */
 export function track() {
@@ -33,10 +33,10 @@ export class Block extends Region {
     super(ctx, id, parts); const { world, content } = ctx, M = MANIFEST.juniorCrime; this.running = false; this.paused = false; this.clock = 0; this.glow = 0; this.speedK = 0; this.mirror = 0;
     this.curve = track(); this.len = this.curve.getLength(); this.table = Array.from({ length: 1201 }, (_, i) => { const u = i / 1200; return [this.curve.getPointAt(u), this.curve.getTangentAt(u)]; });
     // Runway part of the loop, measured on the curve
-    const near = (x, z) => { let best = 0, d = 1e9; this.table.forEach(([p], i) => { const q = Math.hypot(p.x - x, p.z - z); if (q < d) { d = q; best = i; } }); return (best / 1200) * this.len; }; this.s0 = near(-BAY, -21.5); this.s1 = near(BAY, -21.5); this.gap = LAP / M.garments.length;
+    const near = (x, z) => { let best = 0, d = 1e9; this.table.forEach(([p], i) => { const q = Math.hypot(p.x - x, p.z - z); if (q < d) { d = q; best = i; } }); return (best / 1200) * this.len; }; this.s0 = near(-BAY, -21.5); this.s1 = near(BAY, -21.5); this.gap = GAP;
     this.part((b) => { const pts = this.table.filter((_, i) => i % 6 === 0).map(([p]) => p.clone().setY(RAIL_Y)); for (const o of [0.055, -0.055]) b.add('metal', tubeSoup(pts.map((p, i) => { const t = this.table[i * 6][1]; return p.clone().add(V(t.z * o, 0, -t.x * o)); }), Array(pts.length).fill(0.022), 6), null, null); b.add('champagne', tubeSoup(pts.map((p) => p.clone().setY(RAIL_Y + 0.07)), Array(pts.length).fill(0.016), 5), null, null); });
     // Travelling garments
-    this.items = M.garments.map((g, i) => {
+    this.items = Array.from({ length: COUNT }, (_, i) => M.garments[i % M.garments.length]).map((g, i) => {
       const o = new THREE.Group(), cloth = makeGarment(g, { mats: world.mats, content }); this.part((b) => { b.box('metal', 0, 0.0, 0, 0.13, 0.05, 0.17, { c: 0.01, nc: true }); for (const s of [-1, 1]) b.add('champagne', tubeSoup([V(s * 0.075, 0.03, 0), V(s * 0.095, 0.03, 0)], [0.035, 0.035], 12), null, null); b.box('metal', 0, -0.32, 0, 0.018, 0.33, 0.018, { c: 0, nc: true }); }, o);
       cloth.position.y = -0.31; o.add(cloth); this.group.add(o); const rec = { o, cloth, i, g, s: 0, sway: 0 };
       rec.item = ctx.interaction.add({ id: `garment-${i}`, pos: V(), radius: 5.2, cone: 0.93, key: 'primary', label: 'Inspect garment', hint: g.name, enabled: () => this.running && !ctx.activities.current, action: () => this.inspect(rec) }); return rec;
@@ -50,6 +50,9 @@ export class Block extends Region {
     const W = parts.walls, g = new THREE.PlaneGeometry(1, 1); g.translate(0, 0.5, 0); this.washMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { ...shared, ...fogUniforms, uK: { value: 0 } }, vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU = uv; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: 'varying vec2 vU; varying vec3 vW; uniform float uK; uniform sampler2D uNoise; void main(){ float e = smoothstep(0.0, 0.12, vU.x) * smoothstep(1.0, 0.88, vU.x), n = texture2D(uNoise, vW.zy * 0.13).g; float l = exp(-vU.y * 4.2) * (0.6 + 0.8 * n) * e * (0.65 + 0.35 * sin(vU.x * 25.0)); gl_FragColor = vec4(vec3(1.0, 0.62, 0.36) * l * uK * 1.5, 1.0); }' });
     const im = new THREE.InstancedMesh(g, this.washMat, W.length); W.forEach(([x, z, w, h, d, ry], i) => { const s = x > 0 ? -1 : 1; im.setMatrixAt(i, trs(x, 0.06, z, ry).multiply(trs(s * (w / 2 + 0.03), 0, 0, s * PI / 2)).scale(V(d * 0.96, Math.min(h, 5.5), 1))); }); im.name = 'Block_wash'; im.frustumCulled = false; im.renderOrder = 8; this.group.add(im);
+    // The label's own mark over the vault, and its posters on the backs of the turning mirrors
+    const L = M.logo, lm = content.material(L, { glow: 0.9 }); lm.transparent = true; lm.depthWrite = false; const mark = new THREE.Mesh(new THREE.PlaneGeometry(9.4, (9.4 * L.height) / L.width), lm); mark.name = 'JuniorCrime_logo'; mark.position.set(0, 7.5, -17.46); this.group.add(mark);
+    parts.mirrors.forEach(({ m }, i) => { const it = M.posters[i % M.posters.length], w = 1.4, h = (w * it.height) / it.width, p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), content.material(it)); p.rotation.y = PI; p.position.set(0, 0.35, -0.052); m.add(p); });
     this.place(0);
   }
   label() { return this.running ? null : 'Start the runway'; }

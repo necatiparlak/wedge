@@ -7,7 +7,10 @@ import { rng, lerp, smoothstep, clamp, easeInOut } from './noise.js';
 import { REGIONS } from './layout.js';
 import { buildTiltGround, centre } from './tiltground.js';
 import { cheese, PLACE, T, A, B } from './cheese.js';
-import { BOWL } from '../regions/Soft.js';
+import { BOWL, BOX, MINI } from '../regions/Soft.js';
+import { ball, cube, rocker, shape, shapeSoup, stacker } from './toys.js';
+import { LECTERN } from '../regions/Entrance.js';
+import { glyphSoup, width } from './queso.js';
 import { garden } from './garden.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI, D = PI / 180;
@@ -37,7 +40,7 @@ export function hub({ b, signs, isl }) {
     b.decal('stone', 0, 0.066, 24.3, 0.5, 18.2);
     // Wayfinding stele beside each bridge
     b.prism('stone', [[-0.55, -1], [0.55, -1], [0.55, 3.3], [-0.55, 2.7]], 0.42, { x: 3.7, z: 33.2, c: 0.04 });
-    const face = (dz, ry, sx) => { signs.text(b, r.name, 3.7 + sx * 0.44, 2.05, 33.2 + dz, 0.12, { ry }); signs.text(b, r.line, 3.7 + sx * 0.44, 1.86, 33.2 + dz, 0.07, { ry, weight: 400, px: 72 }); };
+    const face = (dz, ry, sx) => { signs.text(b, r.name, 3.7 + sx * 0.44, 2.05, 33.2 + dz, Math.min(0.12, 0.88 / (r.name.length * 0.9)), { ry }); signs.text(b, r.line, 3.7 + sx * 0.44, 1.88, 33.2 + dz, Math.min(0.07, 0.88 / (r.line.length * 0.78)), { ry, weight: 400, px: 72 }); };
     face(-0.215, PI, 1);
     b.box(`energy_${r.id}`, 3.7, 0.9, 33.2 - 0.22, 0.05, 0.75, 0.02, { c: 0, nc: true });
   });
@@ -73,7 +76,10 @@ export function threshold({ b, signs, isl }) {
     b.box('glow', s * 2.52, 0.16, -11.5, 0.04, 0.05, 8.4, { c: 0, nc: true });
     b.box('energy_core', s * 2.28, 0.08, 2.2, 0.04, 0.05, 20, { c: 0, nc: true });
   }
-  signs.text(b, 'WEDGE', 2.33, 2.1, -4.0, 0.62, { ry: -PI / 2, weight: 800, px: 220, center: true });
+  // The name, cut from metal and set into the raking wall
+  b.within(trs(2.4 + (1.55 + 2) * (4.4 / 15.8) - 0.05, 1.55, -5.1, -PI / 2, -Math.atan(4.4 / 15.8)), () => { const cap = 1.15, gap = 0.2, word = [...'WEDGE'], L = word.reduce((s, c) => s + GLYPH[c].w * cap, 0) + gap * 4; let x = -L / 2; for (const c of word) { const g = GLYPH[c]; b.prism('champagne', g.p.map((q) => [q[0] * cap, q[1] * cap]), 0.14, { x, c: 0.012, nc: true, holes: (g.h ?? []).map((h) => h.map((q) => [q[0] * cap, q[1] * cap])) }); x += g.w * cap + gap; } });
+  // Lectern of the handbook
+  b.within(trs(LECTERN.x, 0, LECTERN.z, PI + 0.32), () => { b.prism('stone', [[-0.17, -0.4], [0.17, -0.4], [0.12, LECTERN.y], [-0.12, LECTERN.y]], 0.26, { c: 0.015 }); b.within(trs(0, LECTERN.y + 0.17, 0, 0, LECTERN.lean), () => { b.box('stone', 0, -0.03, 0, 0.8, 0.05, 0.6, { c: 0.01 }); b.box('champagne', 0, 0.02, 0.27, 0.74, 0.03, 0.03, { c: 0.005, nc: true }); }); b.box('stone', 0, LECTERN.y - 0.06, 0, 0.2, 0.24, 0.2, { nc: true }); });
   b.within(trs(0, 0, 0), () => light(b, 0, 3.6, -10, [1, 0.85, 0.66], 30, 12));
   for (const [x, z, r] of [[-16, 6, 0.5], [17, 2, -0.7], [15, 13, 0.4], [-14, 15, -0.3]]) b.prism('board', [[-1.6, -1.5], [1.8, -1.5], [0.3, 3.4]], 1.1, { x, z, ry: r, rz: r * 0.2 });
   return {};
@@ -148,6 +154,7 @@ export function block({ b, signs, dyn, mats, plaza }) {
     b.box(m, x, -2, z, w, h + 2, d, { ry, c: 0.05 }); b.within(trs(x, 0, z, ry), () => { const s = x > 0 ? -1 : 1; b.box('block_led', s * (w / 2 + 0.1), 0.04, 0, 0.05, 0.05, d * 0.94, { c: 0, nc: true }); b.box('metal', s * (w / 2 + 0.1), 0.0, 0, 0.16, 0.04, d * 0.96, { c: 0, nc: true }); });
     b.within(trs(x, 0, z, ry), () => { const s = x > 0 ? -1 : 1; if (h > 10) { b.box('metal', s * (w / 2 + 0.03), 3.6, 0, 0.08, 0.14, d + 0.1, { c: 0, nc: true }); for (let i = 0; i < 3; i++) if (R() < 0.75) b.box('glow', s * (w / 2 + 0.01), 5.5 + R() * (h - 8), (R() - 0.5) * d * 0.7, 0.03, 1.4 + R() * 1.6, 0.05, { c: 0, nc: true }); } });
   }
+  frame(b, 'block-07', -5.02, 1.1, 8, PI / 2, 3.2, 2.0); frame(b, 'block-08', 5.52, 1.1, 9.5, -PI / 2, 3.2, 2.0);
   // Rails overhead
   for (const z of [6, -1.4, -9]) { b.box('metal', 0, 6.6, z, 14, 0.18, 0.3, { nc: true }); b.box('metal', 0, 7.5, z, 14, 0.12, 0.2, { nc: true }); for (let i = -6; i <= 6; i++) b.box('metal', i * 1.1, 6.7, z, 0.05, 0.85, 0.05, { c: 0, nc: true, rz: i % 2 ? 0.5 : -0.5 }); b.box('glow', 0, 6.52, z, 3.6, 0.05, 0.09, { c: 0, nc: true }); light(b, 0, 5.6, z, [0.9, 0.93, 1], 55, 14); }
   // Vault
@@ -157,11 +164,10 @@ export function block({ b, signs, dyn, mats, plaza }) {
     for (const s of [-1, 1]) {
       const x = s * 7.35; b.add('champagne', tubeSoup([V(x, 0, 3.4), V(x, 2.3, 3.4), V(x, 2.36, 3.3), V(x, 2.36, -3.3), V(x, 2.3, -3.4), V(x, 0, -3.4)], Array(6).fill(0.032), 8), null, null);
       b.box('block_led', x, 2.52, 0, 0.05, 0.04, 6.6, { c: 0, nc: true }); b.box('metal', x, 2.56, 0, 0.16, 0.05, 6.8, { c: 0, nc: true });
-      frame(b, `block-0${s > 0 ? 1 : 2}`, s * 7.82, 1.0, 0, -s * PI / 2, 4.6, 3.0);
+      frame(b, `block-0${s > 0 ? 1 : 2}`, s * 7.82, 3.1, 0, -s * PI / 2, 4.6, 3.0);
       pedestal(b, `block-0${s > 0 ? 3 : 4}`, s * 2.6, 0.05, -1.8, 0.75, 0.3, { mat: 'gloss', square: true });
     }
-    frame(b, 'block-05', 0, 1.2, -5.32, 0, 3.4, 4.8);
-    signs.text(b, 'JUNIOR CRIME', 0, 7.3, 6.02, 0.55, { center: true, weight: 800, px: 160 });
+    frame(b, 'block-05', -2.25, 2.5, -5.32, 0, 3.35, 4.8); frame(b, 'block-06', 2.25, 2.5, -5.32, 0, 3.72, 4.8);
   });
   // The overhead track hangs from the bridge beams; carpet leads in from the hub bridge
   for (const z of [6, -1.4, -9]) for (const x of [-1.45, 1.45]) b.box('metal', x, 3.4, z, 0.05, 3.25, 0.05, { c: 0, nc: true });
@@ -170,7 +176,7 @@ export function block({ b, signs, dyn, mats, plaza }) {
   const spots = [[0, 5.2, 6.5, 150], [0, 5.2, -4, 110], [-5.2, 3.9, -22.6, 620], [5.2, 3.9, -22.6, 620]].map(([x, y, z, max]) => Object.assign(light(b, x, y, z, [1, 0.88, 0.74], 0, 15), { max }));
   // Turning mirrors
   const mir = [[-3.7, 5], [3.7, -1.5], [-3.7, -8], [3.7, -10.2]].map(([x, z], i) => { const m = dynamicBox(mats.mirror, 1.5, 4.6, 0.09, 0.02); m.position.set(x, 2.65, z); dyn.add(m); b.cyl('metal', x, 0, z, 0.3, 0.3, 0.32, 20); return { m, i }; });
-  return { anchor: V(0, 0.27, 13.2), walls: S, led: mats.block_led, spots, update(t, k) { for (const { m, i } of mir) m.rotation.y = (i % 2 ? -1 : 1) * (0.25 + k * PI * 1.0) + k * Math.sin(t * 0.25 + i) * 0.7; } };
+  return { anchor: V(0, 0.27, 13.2), walls: S, mirrors: mir, led: mats.block_led, spots, update(t, k) { for (const { m, i } of mir) m.rotation.y = (i % 2 ? -1 : 1) * (0.25 + k * PI * 1.0) + k * Math.sin(t * 0.25 + i) * 0.7; } };
 }
 
 /* ---------------------------------------------------------------- CUBES */
@@ -228,7 +234,7 @@ export function tilt({ b, signs, dyn, mats, plaza }) {
     b.box('board', 4.5, 7.4, -1.5, 9, 5.4, 8.5, { c: 0.06 }); b.box('concrete', -7, 7.4, -2, 4.5, 2.2, 7);
     // Obstructed corridor
     b.box('concrete', -1.2, 0, 1.2, 0.4, 3.0, 6.4); b.box('concrete', 2.4, 0, -1.6, 0.4, 3.0, 7.2); b.box('concrete', 5.6, 0, 1.4, 0.4, 2.2, 6.2);
-    frame(b, 'tilt-01', -9.32, 1.1, 0, PI / 2, 4.4, 2.5); frame(b, 'tilt-02', 0.6, 1.1, -5.82, 0, 2.6, 2.5); frame(b, 'tilt-03', 9.32, 1.1, 0, -PI / 2, 4.4, 2.5);
+    frame(b, 'tilt-01', -9.32, 2.7, 0, PI / 2, 4.4, 2.5); frame(b, 'tilt-02', 0.6, 1.7, -5.82, 0, 2.5, 2.5); frame(b, 'tilt-04', -3.6, 2.1, -5.82, 0, 2.0, 2.5); frame(b, 'tilt-05', 4.0, 1.1, -5.82, 0, 2.0, 2.5); frame(b, 'tilt-03', 9.32, 1.1, 0, -PI / 2, 4.4, 2.5);
     for (let i = 0; i < 16; i++) b.box('yellow', -3.4 + (i > 9 ? (i - 9) * 0.85 : 0), 0.05, 5.4 - Math.min(i, 9) * 0.98 , i > 9 ? 0.8 : 0.5, 0.035, i > 9 ? 0.5 : 0.9, { c: 0, nc: true });
   });
   b.pad(0, 10.4, 18); buildTiltGround(b);
@@ -247,8 +253,8 @@ export function tilt({ b, signs, dyn, mats, plaza }) {
   return { anchor: V(...centre(5, 5)).setY(0.08).setZ(centre(5, 5)[1]), update(t, k) { st.forEach((c, i) => { const e = stagger(k, i, n, 0.35); c.m.position.lerpVectors(c.p, c.g, e); c.m.position.y += Math.sin(t * 0.5 + c.s) * 0.22 * (1 - e * 0.85); c.m.rotation.set(c.r[0] * (1 - e), c.r[1] * (1 - e), c.r[2] * (1 - e)); }); } };
 }
 
-/* -------------------------------------------------------------- FOUNDRY */
-const GLYPH = { // 0..1 height units, brutal chamfered capitals
+/* -------------------------------------------------------------- QUESO */
+const GLYPH = { // capitals of the entrance. 0..1 height units, brutal chamfered capitals
   W: { w: 1.32, p: [[0, 1], [0.24, 1], [0.37, 0.36], [0.55, 0.86], [0.77, 0.86], [0.95, 0.36], [1.08, 1], [1.32, 1], [1.08, 0], [0.84, 0], [0.66, 0.52], [0.48, 0], [0.24, 0]] },
   E: { w: 0.72, p: [[0, 0], [0.72, 0], [0.72, 0.22], [0.25, 0.22], [0.25, 0.395], [0.64, 0.395], [0.64, 0.605], [0.25, 0.605], [0.25, 0.78], [0.72, 0.78], [0.72, 1], [0, 1]] },
   D: { w: 0.84, p: [[0, 0], [0.56, 0], [0.84, 0.28], [0.84, 0.72], [0.56, 1], [0, 1]], h: [[[0.25, 0.22], [0.25, 0.78], [0.46, 0.78], [0.59, 0.65], [0.59, 0.35], [0.46, 0.22]]] },
@@ -259,21 +265,22 @@ export function foundry({ b, signs, dyn, mats, plaza }) {
   const eye = { x: 0, y: 1.7, z: 14.5 }, d0 = 20, cap = 5.2, gap = 0.62, R = rng(27);
   // Anamorphic word: every letter stands at its own distance and grows with it, so it reads from one spot only.
   const word = [['W', 19.5], ['E', 31], ['D', 24.5], ['G', 37], ['E', 28]];
-  const total = word.reduce((s, [c]) => s + GLYPH[c].w * cap, 0) + gap * (word.length - 1);
+  const total = word.reduce((s, [c]) => s + width(c) * cap, 0) + gap * (word.length - 1);
   let x = -total / 2; const letters = [];
   word.forEach(([c, dist], i) => {
-    const g = GLYPH[c], k = dist / d0, s = cap * k, cx = (x + (g.w * cap) / 2) * k, z = eye.z - dist; x += g.w * cap + gap;
-    b.box(i % 2 ? 'stone' : 'concrete', cx, -1.6, z, g.w * s * 0.92, 1.6 + eye.y - 0.05, 2.0 * k, { c: 0.05 });
+    const w = width(c), k = dist / d0, s = cap * k, cx = (x + (w * cap) / 2) * k, z = eye.z - dist; x += w * cap + gap;
+    b.box(i % 2 ? 'stone' : 'concrete', cx, -1.6, z, w * s * 0.92, 1.6 + eye.y - 0.05, 2.0 * k, { c: 0.05 });
     b.cyl('champagne', cx, eye.y - 0.05, z, 0.5 * k, 0.5 * k, 0.05, 40, { nc: true, c: 0.01 });
-    const geo = prismSoup(g.p.map((q) => [(q[0] - g.w / 2) * s, q[1] * s]), 1.15 * k, 0.05, (g.h ?? []).map((h) => h.map((q) => [(q[0] - g.w / 2) * s, q[1] * s]))).toGeometry();
-    const m = new THREE.Mesh(geo, mats[['concrete', 'board', 'stone', 'concrete_warm', 'concrete'][i]]); m.castShadow = m.receiveShadow = true; m.position.set(cx, eye.y, z); dyn.add(m);
+    const geo = glyphSoup(c, s, 1.15 * k, 0.03).toGeometry(); // letters of the island's own typeface
+    const m = new THREE.Mesh(geo, mats.cheese); m.castShadow = m.receiveShadow = true; m.position.set(cx, eye.y, z); dyn.add(m);
     letters.push({ m, s, d: 1.15 * k, r: [1.15, -0.95, 1.9, -1.35, 0.85][i], i });
   });
   // The viewing mark
   b.arc('champagne', eye.x, 0.05, eye.z, [[0.9, 0], [0.96, 0], [0.96, 0.02], [0.9, 0.02]], 0, PI * 2, 48, { nc: true });
   b.cyl('stone', eye.x, -0.8, eye.z, 1.6, 1.6, 0.85, 48, { c: 0.02 });
-  // Type case: a field of metal sorts
-  for (const [ox, oz, nx, nz] of [[-15.5, 6, 12, 9], [10.5, 5, 9, 11]]) {
+  // Type case: a field of metal sorts, low enough to look over
+  b.pad(-13, 21, 7);
+  for (const [ox, oz, nx, nz] of [[-19, 14.4, 11, 8], [-14, 22, 9, 9]]) {
     b.box('stone', ox + nx * 0.35 - 0.35, -1, oz + nz * 0.35 - 0.35, nx * 0.7 + 0.5, 1.12, nz * 0.7 + 0.5, { c: 0.03 });
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const h = 0.14 + Math.pow(R(), 3) * 1.3; b.box(R() < 0.12 ? 'champagne' : 'metal', ox + i * 0.7, 0.1, oz + j * 0.7, 0.62, h, 0.62, { c: 0.025, nc: h < 0.4 }); }
   }
@@ -303,13 +310,14 @@ export function soft({ b, signs, dyn, mats, plaza, water }) {
   b.arc('plaster', BOWL.x, 0, BOWL.z, [...BOWL.inner, [4.32, 1.3], [4.44, 1.22], [4.3, 0.6], [3.9, -0.1], [3.0, -0.7], [0, -0.8]], 0, PI * 2, 96, { smooth: true });
   b.arc('marble', BOWL.x, 0, BOWL.z, [[4.0, -0.5], [5.3, -0.5], [5.3, 0.06], [5.2, 0.12], [4.0, 0.12]], 0, PI * 2, 96); b.arc('champagne', BOWL.x, 1.26, BOWL.z, [[4.28, 0], [4.36, 0], [4.36, 0.045], [4.28, 0.045]], 0, PI * 2, 96, { nc: true });
   for (let i = 0; i < 28; i++) { const q = (k) => [BOWL.x + Math.sin((k / 28) * PI * 2) * 4.5, BOWL.z + Math.cos((k / 28) * PI * 2) * 4.5], u = q(i), v = q(i + 1); b.barrier(u[0], u[1], v[0], v[1], -1, 6); }
-  b.box('marble', -7.6, -0.5, -5.6, 5.2, 0.56, 2.6, { ry: 0.35, c: 0.04 }); b.grouped('soft_box', () => b.box(null, -7.6, 0, -5.6, 4.4, 6, 1.8, { ry: 0.35 }));
-  b.cyl('plaster', 4.6, -0.3, 9.4, 0.36, 0.3, 1.38, 40); b.cyl('champagne', 4.6, 1.07, 9.4, 0.31, 0.31, 0.022, 40, { nc: true, c: 0.004 });
+  b.box('marble', BOX.x, -0.5, BOX.z, BOX.w + 0.7, 0.56, BOX.d + 0.7, { ry: 0.35, c: 0.04 }); b.grouped('soft_box', () => b.box(null, BOX.x, 0, BOX.z, BOX.w, BOX.h, BOX.d, { ry: 0.35 }));
+  b.cyl('marble', MINI.x, -0.4, MINI.z, 1.15, 1.12, 0.46, 56, { c: 0.02 }); b.cyl('toy_cream', MINI.x, 0.04, MINI.z, 0.56, 0.46, MINI.y - 0.06, 48, { c: 0.03 }); b.cyl('champagne', MINI.x, MINI.y - 0.024, MINI.z, 0.48, 0.48, 0.022, 48, { nc: true, c: 0.004 });
   dome(b, 'plaster', 0, -15, 9, 0, { w: 1.7, h: 2.2, trim: 'blush' });
   dome(b, 'blush', -15.5, -5.5, 6, 0.85, { trim: 'plaster' });
   dome(b, 'plaster', 15.5, -6.5, 6.6, -0.85, { trim: 'champagne' });
   b.within(trs(0, 0, -15), () => {
     for (let i = 0; i < 5; i++) { const a = PI + (i - 2) * 0.62; pedestal(b, `soft-0${i + 1}`, Math.sin(a) * 5.4, 0.06, Math.cos(a) * 5.4, 0.62, 0.95, { mat: i % 2 ? 'blush' : 'plaster' }); }
+    ['soft-info-b', 'soft-campaign-3', 'soft-campaign-2', 'soft-campaign-1', 'soft-info-a'].forEach((id, i) => { const a = PI + (i - 2) * 0.62, w = id.includes('info') ? 2.1 : 1.53; b.within(trs(Math.sin(a) * 7.3, 0, Math.cos(a) * 7.3, a + PI), () => { b.box('plaster', 0, 0, -0.14, w + 0.5, 3.75, 0.16, { c: 0.03 }); frame(b, id, 0, 0.5, 0, 0, w, 3, { mat: 'champagne', t: 0.03, nc: true }); }); });
     b.cyl('champagne', 0, 0.06, 0, 1.5, 1.5, 0.03, 64, { nc: true, c: 0.01 });
   });
   b.within(trs(-15.5, 0, -5.5, 0.85), () => pedestal(b, 'soft-06', 0, 0.06, -1.6, 0.9, 0.8, { mat: 'plaster' }));
@@ -317,16 +325,19 @@ export function soft({ b, signs, dyn, mats, plaza, water }) {
   // Curved seats, hoops and pools
   for (const [r, a0, a1, h, m] of [[7.6, -1.35, -0.55, 0.5, 'plaster'], [7.6, 0.55, 1.35, 0.5, 'blush'], [10.4, 2.15, 2.65, 0.75, 'plaster'], [10.4, -2.65, -2.15, 0.75, 'plaster']])
     b.arc(m, 0, 0, 0, [[r, -0.6], [r + 0.95, -0.6], [r + 0.95, h - 0.14], [r + 0.8, h], [r + 0.15, h], [r, h - 0.14]], a0, a1, 40, { smooth: true });
-  for (const [x, z, r] of [[-11, 11.5, 4.2], [12.5, 9.5, 3.4]]) {
+  for (const [x, z, r] of [[-11, 11.5, 4.2], [13.6, 13.4, 3.4]]) {
     b.arc('marble', x, 0, z, [[r, -0.6], [r + 0.55, -0.6], [r + 0.55, 0.2], [r + 0.42, 0.32], [r + 0.1, 0.32], [r, 0.2]], 0, PI * 2, 72, { smooth: true });
     b.cyl('stone', x, -0.7, z, r, r, 0.62, 48); water(b, x, 0.14, z, r + 0.02);
   }
-  for (const [x, z, r, ry, m] of [[-6.4, 15.5, 2.3, 0.7, 'blush'], [7.5, 14.5, 2.9, -0.5, 'plaster'], [-22, 4, 3.8, 1.2, 'plaster'], [23, 3, 3.2, -1.2, 'blush']])
-    b.within(trs(x, r * 0.72, z, ry, -PI / 2), () => b.arc(m, 0, 0, 0, [[r, -0.36], [r + 0.72, -0.36], [r + 0.72, 0.36], [r, 0.36]], 0, PI * 2, 72));
-  for (const [x, z, r, m] of [[-11.2, -16.5, 1.5, 'plaster'], [10, -17, 1.1, 'blush'], [-10.6, -17.6, 0.8, 'champagne'], [5.6, 18, 0.7, 'plaster'], [20, -14, 1.3, 'plaster']]) b.sphere(m, x, r * 0.8, z, r);
-  // Floating spheres
-  const R = rng(8), sp = Array.from({ length: 13 }, (_, i) => { const r = 0.3 + R() * 0.75, m = new THREE.Mesh(new THREE.SphereGeometry(r, 36, 24), mats[['plaster', 'blush', 'champagne', 'marble'][i % 4]]); m.castShadow = m.receiveShadow = true; dyn.add(m); return { m, r, a: 0.72 + ((i * 0.618) % 1) * (PI * 2 - 1.44), d: 8.2 + R() * 4.6, h: 3.6 + R() * 7.5, s: R() * 6 }; });
-  return { anchor: V(0, 0.08, 8.4), update(t, k) { sp.forEach((c, i) => { const e = stagger(k, i, 13, 0.4), a = c.a + Math.sin(t * 0.07 + c.s) * 0.12 * e; c.m.position.set(Math.sin(a) * c.d, lerp(c.r + 0.06, c.h + Math.sin(t * 0.7 + c.s) * 0.35, e), Math.cos(a) * c.d - 0.5); }); } };
+  // Toys: five small still lifes, each with room around it. The packaging stays the loudest thing here
+  cube(b, 'toy_lavender', -7.4, 0, 16.2, 1.15, 0.5); cube(b, 'toy_yellow', -6.1, 0, 17.3, 0.9, -0.25); cube(b, 'toy_green', -7.0, 1.15, 16.4, 0.8, 0.95); shape(b, 'star', 'toy_yellow', -6.95, 1.95, 16.4, 0.52, 0.35); ball(b, 'toy_cream', -5.4, 15.6, 0.42, 'toy_lavender');
+  stacker(b, 7.4, 19.6, 2.7, ['toy_lavender', 'toy_cream', 'toy_green', 'toy_yellow', 'toy_lavender'], 0.3); ball(b, 'toy_green', 9.0, 20.6, 0.55, 'toy_cream'); cube(b, 'toy_cream', 6.3, 0, 21.2, 0.72, 0.6, 'toy_lavender');
+  rocker(b, -18.2, 5.2, 1.7, 0.55); shape(b, 'cloud', 'toy_lavender', -20.2, 0, 3.0, 1.25, 0.7); ball(b, 'toy_yellow', -16.6, 3.4, 0.36, 'toy_cream');
+  cube(b, 'toy_green', 26.6, 0, 17.6, 1.0, 0.3); cube(b, 'toy_cream', 27.9, 0, 18.3, 0.8, -0.5, 'toy_yellow'); shape(b, 'moon', 'toy_yellow', 26.6, 1.0, 17.6, 0.62, -0.7); ball(b, 'toy_lavender', 25.6, 18.9, 0.4, 'toy_cream');
+  stacker(b, -11.4, -16.6, 1.7, ['toy_green', 'toy_yellow', 'toy_cream', 'toy_lavender'], 1.2); ball(b, 'toy_lavender', -10.2, -17.4, 0.6, 'toy_yellow'); cube(b, 'toy_yellow', 10.4, 0, -17.2, 0.95, 0.4); ball(b, 'toy_cream', 11.6, -16.6, 0.45, 'toy_green');
+  // A mobile over the bowl: star, moon and cloud, cut from wood
+  const R = rng(8), sp = Array.from({ length: 8 }, (_, i) => { const kind = ['star', 'cloud', 'moon'][i % 3], r = kind === 'cloud' ? 0.62 + R() * 0.3 : 0.42 + R() * 0.22, m = new THREE.Mesh(shapeSoup(kind, r).toGeometry(), mats[{ star: 'toy_yellow', cloud: i % 2 ? 'toy_cream' : 'toy_lavender', moon: 'toy_cream' }[kind]]); m.castShadow = m.receiveShadow = true; dyn.add(m); return { m, r, a: 0.72 + ((i * 0.618) % 1) * (PI * 2 - 1.44), d: 8.6 + R() * 4.2, h: 4.2 + R() * 5.6, s: R() * 6 }; });
+  return { anchor: V(0, 0.08, 8.4), update(t, k) { sp.forEach((c, i) => { const e = stagger(k, i, 8, 0.4), a = c.a + Math.sin(t * 0.07 + c.s) * 0.12 * e; c.m.position.set(Math.sin(a) * c.d, lerp(c.r * 0.9, c.h + Math.sin(t * 0.7 + c.s) * 0.3, e), Math.cos(a) * c.d - 0.5); c.m.rotation.y = a + Math.sin(t * 0.3 + c.s) * 0.5; }); } };
 }
 
 export const REGION_BUILDERS = { hub, threshold, arena, block, cubes, tilt, foundry, soft };

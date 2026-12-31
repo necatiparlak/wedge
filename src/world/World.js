@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ISLANDS, REGIONS, BRIDGES, byId, outline, terrainHeight } from './layout.js';
 import { Builder, trs, prismSoup, boxSoup, Soup } from './kit.js';
-import { createMaterials, energyMaterial, terrainMaterial, cliffMaterial, foliageMaterial, waterMaterial, fallMaterial } from './materials.js';
+import { createMaterials, finish, energyMaterial, terrainMaterial, cliffMaterial, foliageMaterial, waterMaterial, fallMaterial } from './materials.js';
 import { createSky, createEnvironment, createCloudSea, createCloudBanks, createSun, shared, FOG_COLOR, FOG_GLSL, fogUniforms } from './atmosphere.js';
 import { bakeMask, terrainGeometry, cliffGeometry, rimBarrier, createDebris } from './island.js';
 import { plant } from './vegetation.js';
@@ -12,7 +12,8 @@ import { dressBridges } from './dressing.js';
 import { wayfinding } from './wayfinding.js';
 import { REGION_BUILDERS } from './regions.js';
 import { Signs, SLOTS, LIGHTS } from './parts.js';
-import { Rings, Beam, createStatue } from './monument.js';
+import { Rings, Beam, createSkyHand } from './monument.js';
+import { budget, fallingLeaves, spray, grit } from './particles.js';
 import { rng, easeInOut, clamp } from './noise.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -33,13 +34,13 @@ function createFar(group, cliffMat, stoneMat) {
   b.build(stoneMat, group, { shadow: false });
 }
 
-function createMotes(group) {
-  const n = 1400, p = new Float32Array(n * 3), R = rng(3); for (let i = 0; i < n * 3; i++) p[i] = R() * 60;
+function createMotes(group, quality) {
+  const n = Math.round(1100 * budget(quality)), p = new Float32Array(n * 3), R = rng(3); for (let i = 0; i < n * 3; i++) p[i] = R() * 60;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { ...shared, uH: { value: 900 } },
     vertexShader: `uniform float uTime, uH; varying float vA; void main(){ vec3 w = position + vec3(uTime * 0.5, sin(uTime * 0.3 + position.x) * 0.8 + uTime * 0.08, uTime * 0.22 + sin(uTime * 0.4 + position.y));
-      w = mod(w - cameraPosition, 60.0) - 30.0 + cameraPosition; vec4 v = viewMatrix * vec4(w, 1.0); float d = -v.z; vA = smoothstep(29.0, 12.0, length(w - cameraPosition)) * smoothstep(0.6, 2.5, d); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uH * 0.016 / max(d, 0.1), 1.0, 7.0); }`,
+      w = mod(w - cameraPosition, 60.0) - 30.0 + cameraPosition; vec4 v = viewMatrix * vec4(w, 1.0); float d = -v.z; vA = smoothstep(29.0, 12.0, length(w - cameraPosition)) * smoothstep(0.6, 2.5, d) * (0.30 + 1.1 * pow(max(dot(normalize(w - cameraPosition), vec3(-0.809, 0.437, -0.393)), 0.0), 3.0)); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uH * 0.016 / max(d, 0.1), 1.0, 7.0); }`,
     fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(1.5,1.2,0.85), smoothstep(0.5, 0.1, d) * vA * 0.4); }',
   })); m.frustumCulled = false; m.name = 'Motes'; m.renderOrder = 25; group.add(m);
 }
@@ -57,23 +58,31 @@ function createBirds(group) {
   })); m.frustumCulled = false; m.name = 'Birds'; group.add(m);
 }
 
-function createFalls(group) {
+function createFalls(group, quality) {
   const mat = fallMaterial();
   for (const [id, a, w, h] of [['hub', 2.72, 5.5, 62], ['hub', -1.35 - 0.45, 3.2, 54], ['soft', 2.2, 4.4, 46], ['cubes', 0.6, 4, 58], ['foundry', -2.5, 3.6, 50]]) {
     const isl = byId[id], ux = Math.sin(a), uz = Math.cos(a), r = outline(isl, ux, uz) - 0.4, y = terrainHeight(isl, ux * r, uz * r);
     const g = new THREE.PlaneGeometry(1, 1, 10, 30), P = g.attributes.position, U = g.attributes.uv;
     for (let i = 0; i < P.count; i++) { const u = U.getX(i), v = 1 - U.getY(i), out = 1.6 * Math.pow(Math.min(v * 6, 1), 0.6) + v * 3.4, bend = Math.cos((u - 0.5) * 3) * 0.6, ww = w * (1 + v * 0.7); P.setXYZ(i, isl.x + ux * (r + out + bend) + uz * (u - 0.5) * ww, isl.y + y + 0.05 - h * v * v * 0.35 - h * v * 0.65 , isl.z + uz * (r + out + bend) - ux * (u - 0.5) * ww); U.setXY(i, u, v); }
     const m = new THREE.Mesh(g, mat); m.name = `Waterfall_${id}`; m.renderOrder = 22; group.add(m);
+    group.add(spray({ o: V(isl.x + ux * r, isl.y + y + 0.05, isl.z + uz * r), x: ux, z: uz, w, h }, budget(quality)));
   }
+}
+
+/** Leaves under the trees of the green islands, grit from the undersides. */
+function createAir(group, flora, quality) {
+  const k = budget(quality), trees = ['hub', 'arena', 'foundry', 'soft', 'threshold'].flatMap((id) => (flora.spots[id] ?? []).filter((s) => s.kind === 'pine' || s.kind === 'broad')).map(({ kind, m }) => { const s = m.elements[5]; return { p: new THREE.Vector3().setFromMatrixPosition(m), r: 2.8 * s, h: (kind === 'pine' ? 7.5 : 4.2) * s }; });
+  group.add(fallingLeaves(trees, Math.round(130 * k))); const R = rng(41), from = []; for (const isl of ISLANDS) for (let i = 0; i < 5; i++) { const a = R() * 6.283, ux = Math.sin(a), uz = Math.cos(a), d = outline(isl, ux, uz) * 0.93; from.push(V(isl.x + ux * d, isl.y - 7 - R() * 4, isl.z + uz * d)); }
+  group.add(grit(from, Math.round(150 * k)));
 }
 
 export async function createWorld(renderer, tex, quality, onStep = () => {}) {
   const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(FOG_COLOR.getHex(), fogUniforms.fogDensity.value); scene.fog.color = FOG_COLOR;
   const statics = new THREE.Group(); statics.name = 'WEDGE_static'; const dynamics = new THREE.Group(); dynamics.name = 'WEDGE_dynamic'; const fx = new THREE.Group(); fx.name = 'WEDGE_fx'; scene.add(statics, dynamics, fx);
 
-  const mats = createMaterials(tex), signs = new Signs();
+  finish.detail = quality.ao; const mats = createMaterials(tex), signs = new Signs();
   mats.water = waterMaterial(tex); mats.leaves = foliageMaterial(tex); mats.grass = foliageMaterial(tex, { grass: true }); mats.cliff = cliffMaterial(tex);
-  mats.monolith = mats.stone.clone(); mats.monolith.onBeforeCompile = mats.stone.onBeforeCompile; mats.monolith.customProgramCacheKey = mats.stone.customProgramCacheKey; mats.monolith.name = 'monolith'; mats.monolith.color.setHex(0x6c6e78); mats.monolith.roughness = 0.62; mats.monolith.normalScale.setScalar(0.12);
+  mats.monolith = mats.stone.clone(); mats.monolith.onBeforeCompile = mats.stone.onBeforeCompile; mats.monolith.customProgramCacheKey = mats.stone.customProgramCacheKey; mats.monolith.name = 'monolith'; mats.monolith.color.setHex(0x6c6e78); mats.monolith.roughness = 0.72; mats.monolith.normalScale.setScalar(0.4);
   mats.energy_core = energyMaterial(1); mats.energy_core.uniforms.uFill.value = 1; mats.energy_core.uniforms.uBoost.value = 0.16;
   const energy = {}; for (const r of REGIONS) energy[r.id] = mats[`energy_${r.id}`] = energyMaterial(r.dist + r.r);
 
@@ -121,9 +130,9 @@ export async function createWorld(renderer, tex, quality, onStep = () => {}) {
   scene.environment = createEnvironment(renderer); scene.environmentIntensity = 0.95;
   const sun = createSun(quality.shadow); scene.add(sun, sun.target);
   fx.add(createSky(), createCloudSea(), createCloudBanks(ISLANDS));
-  createFar(fx, cliffMaterial(tex, 0.028), mats); createMotes(fx); createBirds(fx); createFalls(fx);
+  createFar(fx, cliffMaterial(tex, 0.028), mats); createMotes(fx, quality); createBirds(fx); createFalls(fx, quality); createAir(fx, flora, quality);
   const debris = createDebris(cliffMaterial(tex, 0.16), fx);
-  const monolith = new Rings(mats, dynamics), beam = new Beam(fx), statue = await createStatue(tex, fx);
+  const monolith = new Rings(mats, dynamics, fx, quality), beam = new Beam(fx, quality), statue = await createSkyHand(tex, fx, quality);
 
   // Light pool
   const pool = Array.from({ length: 3 }, () => { const l = new THREE.PointLight(0xffffff, 0, 20, 1.7); scene.add(l); return { l, src: null, k: 0 }; });

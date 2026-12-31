@@ -80,7 +80,7 @@ export class Arena extends Region {
     ctx.interaction.add({ id: 'field-goal', pos: this.at(KICK.ball.x, 0.6, KICK.ball.z), radius: 4.2, key: 'use', label: 'Start field goal challenge', hint: () => (this.score ? `${this.score} points` : ''), enabled: () => !this.kick && !ctx.activities.current, action: () => this.startKick() });
     this.score = 0; this.confetti = this.makeConfetti(); this.applyLight();
   }
-  label() { return this.primaryOn ? null : 'Awaken the Arena'; }
+  label() { return this.primaryOn ? null : 'Awaken the stadium'; }
   get canUseStone() { return !this.primaryOn; }
   resetBall() { this.ball.position.copy(KICK.ball).add(V(0, 0.28, 0)); this.ball.rotation.set(0, PI / 2, -0.12); this.ball.visible = true; }
 

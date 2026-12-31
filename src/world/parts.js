@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Soup, trs, boxSoup, arcSoup } from './kit.js';
 import { addRoom } from './materials.js';
+import { drawGlyph, width } from './queso.js';
 
 /** Light positions; a small pool of real point lights follows the visitor between them. */
 export const LIGHTS = [];
@@ -104,13 +105,13 @@ export class Signs {
   }
   /** Adds a text quad facing +Z (or up when flat), anchored bottom-left or centred. Height is cap height in metres. */
   text(b, str, x, y, z, cap, o = {}) {
-    const key = `${o.weight ?? 700}|${str}`; let e = this.cache.get(key);
+    const key = `${o.queso ? 'queso' : o.weight ?? 700}|${str}`; let e = this.cache.get(key);
     if (!e) {
       const px = o.px ?? 96; this.g.font = `${o.weight ?? 700} ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
-      const w = Math.ceil(this.g.measureText(str).width) + 8, h = Math.ceil(px * 1.12);
+      const w = Math.ceil(o.queso ? width(str) * px * 0.716 : this.g.measureText(str).width) + 8, h = Math.ceil(px * 1.12);
       if (this.x + w > 2040) { this.x = 8; this.y += this.rowH + 6; this.rowH = 0; }
       if (this.y + h > 4096) throw new Error('Sign atlas full');
-      const X = this.x; this.g.fillText(str, X + 4, this.y + px * 0.86);
+      const X = this.x; if (o.queso) drawGlyph(this.g, str, X + w / 2, this.y + px * (0.86 - 0.358), px * 0.716); else this.g.fillText(str, X + 4, this.y + px * 0.86);
       e = { u0: X / 2048, u1: (X + w) / 2048, v1: 1 - this.y / 4096, v0: 1 - (this.y + h) / 4096, w: w / (px * 0.716), h: h / (px * 0.716), base: (h - px * 0.86) / (px * 0.716) };
       this.x += w + 8; this.rowH = Math.max(this.rowH, h); this.cache.set(key, e); if (this.tex) this.tex.needsUpdate = true;
     }

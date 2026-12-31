@@ -11,7 +11,7 @@ export class Player {
     this.safe = [spawn.clone()]; this.safeT = 0; this.stuck = 0; this.air = 0; this.floorLimit = -60; this.n = new THREE.Vector3(0, 1, 0);
     this.onStep = null; this.onLand = null; this.onRespawn = null;
   }
-  look(dx, dy) { this.yaw -= dx; this.pitch = clamp(this.pitch - dy, -1.5, 1.5); }
+  look(dx, dy) { this.yaw -= dx; this.pitch = clamp(this.pitch - dy, -1.55, 1.55); }
   teleport(p, yaw = null) { this.p.copy(p); this.v.set(0, 0, 0); this.eyeY = p.y + EYE; if (yaw !== null) { this.yaw = yaw; this.pitch = 0; } this.stuck = 0; this.air = 0; }
   respawn(toStart = false) {
     if (toStart) { this.safe = [this.spawn.clone()]; this.teleport(this.spawn, this.spawnYaw); } else this.teleport(this.safe[0]);

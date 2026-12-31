@@ -17,7 +17,8 @@ import { Inspector } from './interact/Inspector.js';
 import { Content } from './interact/Content.js';
 import { Guide } from './interact/Guide.js';
 import { createRegions } from './regions/index.js';
-import { mountExhibits } from './interact/Exhibits.js';
+import { mountExhibits, offerExhibits } from './interact/Exhibits.js';
+import { Entrance } from './regions/Entrance.js';
 import { Hud } from './ui/Hud.js';
 
 const QUALITY = {
@@ -46,7 +47,7 @@ async function boot() {
 
   const th = world.layout.byId.threshold, player = new Player(col, new THREE.Vector3(th.x, th.y + 0.12, th.z + 13.2), 0);
   const post = new Post(renderer, quality), hud = new Hud(world.layout.REGIONS), audio = new Audio(), tl = new Timeline(), content = new Content(renderer, world.mats);
-  const interaction = new Interaction(col), progress = new Progress(world.layout.REGIONS), activities = new Activities(hud), inspector = new Inspector({ scene: world.scene, activities, col, audio, focus: (v) => { post.focusTo = v; } });
+  const interaction = new Interaction(col), progress = new Progress(world.layout.REGIONS), activities = new Activities(hud), inspector = new Inspector({ scene: world.scene, activities, col, audio, focus: (v, exact) => { post.focusTo = v; if (v) post.mOut.uniforms.uTrue.value = exact; } }); inspector.xr = () => renderer.xr.isPresenting;
   player.onStep = (run) => audio.step(run); player.onLand = (a) => audio.step(true, 1 + a); player.onRespawn = () => hud.blink();
 
   let mode = 'intro', scale = 1, time = 0, region = null, island = null, w = 0, h = 0; const eye = new THREE.Vector3();
@@ -65,14 +66,14 @@ async function boot() {
   };
   const hub = new InputHub({ onLook: (x, y) => { if (mode === 'play' && !activities.look(x, y)) player.look(x, y); }, onZoom: (d) => activities.zoom(d), onAction });
   // Esc releases a locked pointer before the page sees the key. If something is open it closes that, otherwise it pauses.
-  const desktop = hub.add(new DesktopInput(canvas, { onLockChange: (locked) => { if (locked || mode !== 'play') return; if (activities.current) activities.end('cancelled'); else setMode('pause'); } })); hud.onAction = onAction;
+  let edgeTold = false; const desktop = hub.add(new DesktopInput(canvas, { onLockChange: (locked) => { if (locked || mode !== 'play') return; if (activities.current) { activities.end('cancelled'); desktop.resume(); } else setMode('pause'); }, busy: () => !!activities.current, onEdge: () => { if (!edgeTold) { edgeTold = true; hud.notice('Click to keep looking around', 3500); } } })); hud.onAction = onAction;
   const pause = () => { if (activities.current) activities.end('cancelled'); else setMode('pause'); };
   // A tap turns pages where there are pages, takes the offered interaction, or counts as the primary button.
   const onTap = (x) => { const a = activities.current, list = a && (typeof a.actions === 'function' ? a.actions() : a.actions); if (list?.some((q) => q.key === 'next' || q.key === 'prev')) { onAction(x > 0.5 ? 'next' : 'prev'); return; } onAction('primary'); };
   const touch = hub.add(new TouchInput(canvas, { onTap, onPause: pause, freeLook: () => !!activities.locksMove })); if (phone) { hub.mode = 'touch'; hud.setMode('touch'); document.body.dataset.input = 'touch'; }
 
   const ctx = { THREE, renderer, scene: world.scene, world, camera, rig, player, col, post, hud, audio, tl, content, signs: world.signs, interaction, progress, activities, inspector, input: hub, quality, bridges: world.frames, sun: world.sun, gotoMenu: () => setMode('pause') };
-  const regions = createRegions(ctx), guide = new Guide(ctx); ctx.regions = regions; ctx.guide = guide;
+  const regions = createRegions(ctx), guide = new Guide(ctx); ctx.regions = regions; ctx.guide = guide; regions.add(new Entrance(ctx)); offerExhibits(ctx);
   const xr = vr || DEBUG ? hub.add(new XRInput({ renderer, scene: world.scene, camera, rig, player, hud, activities, onPresent: (on) => { if (on) { audio.start(); setMode('play'); } else { setMode('pause'); resize(); } } })) : null;
   if (xr) xr.focused = () => interaction.focus; if (vr) { const v = $('#vr'); v.hidden = false; v.addEventListener('click', () => xr.enter().catch((e) => { console.warn(e); hud.notice('The headset did not start.'); })); }
   progress.listen('region', (id) => { world.state.active.add(id); audio.awaken(world.layout.byId[id].index); hud.progress(progress.done); if (!progress.complete) hud.notice('A ring finds its place'); });
@@ -116,9 +117,9 @@ async function boot() {
   };
 
   step('Compiling light', 0.97); await new Promise((r) => setTimeout(r, 30)); introCam(0); tick(0); warm(); draw();
-  $('#load').hidden = true; $('#panel').hidden = false; $('#enter').focus({ preventScroll: true });
+  $('#menu').classList.remove('loading'); $('#load').hidden = true; $('#panel').hidden = false; $('#enter').focus({ preventScroll: true });
   if (!DEBUG || !params.has('still')) renderer.setAnimationLoop(loop);
   if (DEBUG) window.WEDGE = { ...ctx, guide, perf, setMode, tick, draw, onAction, desktop, touch, xr, get mode() { return mode; }, get region() { return region; } };
 }
 
-boot().catch((e) => { console.error(e); $('#load').hidden = true; const f = $('#fail'); f.hidden = false; f.textContent = /WebGL/i.test(e.message) ? 'This browser could not start WebGL 2. Turn on hardware acceleration or try a current version of Chrome, Edge or Firefox.' : `WEDGE could not start: ${e.message}`; });
+boot().catch((e) => { console.error(e); $('#menu').classList.remove('loading'); $('#load').hidden = true; const f = $('#fail'); f.hidden = false; f.textContent = /WebGL/i.test(e.message) ? 'This browser could not start WebGL 2. Turn on hardware acceleration or try a current version of Chrome, Edge or Firefox.' : `WEDGE could not start: ${e.message}`; });
